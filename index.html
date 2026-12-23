@@ -122,7 +122,7 @@ let sampleResults=[];
 const pages={report:'Báo cáo chi tiết',flashcards:'Học từ vựng',login:'Đăng nhập',account:'Tài khoản',classes:'Lớp học',teachers:'Quản lý giáo viên',classDetail:'Quản lý lớp',join:'Mở phiếu bài tập',library:'Thư viện bài tập',history:'Bài đã hoàn thành',dashboard:'Tổng quan kết quả',builder:'Tạo phiếu bài tập',category:'Danh sách bài tập',intro:'Bắt đầu làm bài',quiz:'Làm bài tập',success:'Kết quả bài làm'};
 function toast(s){const t=document.querySelector('#toast');t.textContent=s;t.style.display='block';clearTimeout(toast.timer);toast.timer=setTimeout(()=>t.style.display='none',3200)}
 function safeReplaceUrl(url){try{if(typeof window.history?.replaceState==='function')window.history.replaceState(null,'',url)}catch(e){console.warn('Không thể cập nhật địa chỉ trình duyệt:',e.message)}}
-function route(page){if(staffPages.includes(page)&&!isStaff())page='login';if(page==='teachers'&&!isAdmin())page='classes';current=page;if(['library','history','report'].includes(page)){safeReplaceUrl({library:'#phieubaitap',history:'#ketqua',report:'#baocao'}[page])}crumb.textContent=pages[page]||pages.library;document.querySelectorAll('[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===page||(b.dataset.page==='library'&&['category','intro','quiz','success','flashcards'].includes(page))));updateNav();render();window.scrollTo(0,0)}
+function route(page){if(staffPages.includes(page)&&!isStaff())page='login';if(page==='teachers'&&!isAdmin())page='classes';current=page;if(['library','history','report'].includes(page)&&!params.has('assignment')){safeReplaceUrl({library:'#phieubaitap',history:'#ketqua',report:'#baocao'}[page])}crumb.textContent=pages[page]||pages.library;document.querySelectorAll('[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===page||(b.dataset.page==='library'&&['category','intro','quiz','success','flashcards'].includes(page))));updateNav();render();window.scrollTo(0,0)}
 const numQ=w=>w.stations.reduce((n,s)=>n+s.questions.length,0);
 /* Personal class library: original layout, independent practice and local reports. */
 const MODES=[
@@ -320,10 +320,10 @@ function updateNav(){
   const staff=isStaff(), admin=isAdmin();
   document.querySelectorAll('[data-staff]').forEach(x=>x.hidden=!staff);
   document.querySelectorAll('[data-admin]').forEach(x=>x.hidden=!admin);
-  role.innerHTML=staff?'<span class="avatar">'+(admin?'QT':'GV')+'</span><span><b>'+esc(admin?'Quản trị viên':'Giáo viên')+'</b><small>'+esc(cloud.user?.email||'')+'</small></span><span class="chev">⌄</span>':'<span class="avatar">GV</span><span><b>Đăng nhập giáo viên</b><small>Khu vực cô Ngọc Minh</small></span><span class="chev">→</span>';
+  role.innerHTML=staff?'<span class="avatar">'+(admin?'QT':'GV')+'</span><span><b>'+esc(admin?'Quản lý cấp cao':'Giáo viên')+'</b><small>'+esc(cloud.user?.email||'')+'</small></span><span class="chev">⌄</span>':'<span class="avatar">GV</span><span><b>Đăng nhập giáo viên</b><small>Khu vực quản lý lớp</small></span><span class="chev">→</span>';
 }
 function login(){
-  app.innerHTML='<section class="panel intro"><span class="tag">Khu vực nội bộ NgocMinh English</span><h1>Đăng nhập giáo viên & quản trị</h1><p class="muted">Khu vực quản trị dành riêng cho cô Ngọc Minh. Dữ liệu không liên kết với trung tâm.</p><div class="space"></div><button class="btn yellow" id="googleLogin" '+(!cloud.ready||signingIn?'disabled':'')+'>Đăng nhập bằng Google</button><div class="space"></div><p class="muted mini" id="authMessage">'+esc(cloud.error||(cloud.ready?'Chưa có quyền? Hãy liên hệ quản trị viên NgocMinh English.':'Đang kết nối Firebase…'))+'</p><div class="space"></div><button class="btn light" data-page="library">Quay về thư viện học sinh</button></section>';
+  app.innerHTML='<section class="panel intro"><span class="tag">Khu vực nội bộ NgocMinh English</span><h1>Đăng nhập giáo viên & quản trị</h1><p class="muted">Dùng tài khoản Google đã được NgocMinh English cấp quyền. Quản lý cấp cao truy cập tất cả lớp; giáo viên chỉ truy cập lớp được phân công. Dữ liệu độc lập với HALI.</p><div class="space"></div><button class="btn yellow" id="googleLogin" '+(!cloud.ready||signingIn?'disabled':'')+'>Đăng nhập bằng Google</button><div class="space"></div><p class="muted mini" id="authMessage">'+esc(cloud.error||(cloud.ready?'Chưa có quyền? Hãy liên hệ quản trị viên NgocMinh English.':'Đang kết nối Firebase…'))+'</p><div class="space"></div><button class="btn light" data-page="library">Quay về thư viện học sinh</button></section>';
   document.querySelector('#googleLogin').onclick=googleLogin;
 }
 async function googleLogin(){
@@ -338,7 +338,7 @@ async function logout(){
 }
 function account(){
   if(!isStaff())return route('login');
-  app.innerHTML='<section class="panel intro"><span class="tag">Tài khoản NgocMinh English</span><h1>'+esc(isAdmin()?'Quản trị viên':'Giáo viên')+'</h1><p>'+esc(cloud.user.email)+'</p><div class="space"></div><button class="btn light" data-page="classes">Quản lý lớp học</button> <button id="logout" class="btn danger">Đăng xuất</button></section>';
+  app.innerHTML='<section class="panel intro"><span class="tag">Tài khoản NgocMinh English</span><h1>'+esc(isAdmin()?'Quản lý cấp cao':'Giáo viên')+'</h1><p>'+esc(cloud.user.email)+'</p><div class="space"></div><button class="btn light" data-page="classes">Quản lý lớp học</button> <button id="logout" class="btn danger">Đăng xuất</button></section>';
   document.querySelector('#logout').onclick=()=>logout().catch(showError);
 }
 function showError(e){console.error(e);toast('Không thể thực hiện. '+(e?.code==='permission-denied'?'Tài khoản không có quyền hoặc phiếu đã đóng.':'Vui lòng kiểm tra kết nối và thử lại.'))}
@@ -351,7 +351,7 @@ async function refreshStaff(){
 async function checkRole(u){
   cloud.role=null;cloud.classes=[];cloud.teachers=[];cloud.assignments=[];cloud.classId=null;cloud.user=u;updateNav();
   if(!u||u.isAnonymous)return;
-  if(!u.emailVerified||!u.email){cloud.error='Email chưa được Google xác minh.';return;}
+  if(!u.emailVerified||!u.email||!u.providerData.some(p=>p.providerId==='google.com')){cloud.error='Cần dùng tài khoản Google đã xác minh email.';await api.signOut(auth);return;}
   try{await api.getDocFromServer(api.doc(db,'adminPortal','status'));cloud.role='admin';}
   catch(e){
     if(e.code!=='permission-denied'){cloud.error='Không thể kiểm tra quyền. Xin thử lại.';return;}
@@ -361,7 +361,7 @@ async function checkRole(u){
   try{await refreshStaff();cloud.error='';route('classes');}catch(e){cloud.role=null;cloud.error='Không thể tải danh sách lớp, vui lòng thử lại.';showError(e);}
   updateNav();
 }
-const PERSONAL_FIREBASE_CONFIG = null;
+const PERSONAL_FIREBASE_CONFIG = {"apiKey":"AIzaSyDR-DQw65jytxGSjC8H0w228EyJAZV7xwQ","authDomain":"ngocminh-english.firebaseapp.com","projectId":"ngocminh-english","storageBucket":"ngocminh-english.firebasestorage.app","messagingSenderId":"728680531300","appId":"1:728680531300:web:03587a1ecfc396842fa671"};
 async function initCloud(){
  if(!PERSONAL_FIREBASE_CONFIG){cloud.error="Trang mẫu: khu vực quản trị và lưu kết quả online sẽ được kết nối riêng sau. Học sinh có thể luyện tập mẫu ngay.";if(current==="login")login();if(params.has("assignment")){route("join");document.querySelector("#joinStatus").textContent=cloud.error;}return;}
   try{
@@ -403,7 +403,7 @@ async function openAssigned(cid,aid,preview=false){
       if(r.exists()){lastResult=normalizeResult(r.data());lastResult.assigned=true;route('success');return;}
     }
     route('intro');
-  }catch(e){document.querySelector('#joinStatus').textContent='Không mở được phiếu. Link có thể đã hết hiệu lực hoặc đã đóng.';console.error(e);}
+  }catch(e){document.querySelector('#joinStatus').textContent=e?.code==='auth/operation-not-allowed'?'Chế độ nộp bài của học sinh chưa được kích hoạt. Liên hệ giáo viên.':'Không mở được phiếu. Link có thể đã hết hiệu lực hoặc đã đóng.';console.error(e);}
 }
 function normalizeResult(r){return {...r,date:r.date?.toDate?r.date.toDate().toISOString():r.date}}
 async function submitAssigned(r){
@@ -434,16 +434,71 @@ async function openClass(cid){
 }
 const shareLink=(cid,aid)=>location.origin+location.pathname+'?class='+encodeURIComponent(cid)+'&assignment='+encodeURIComponent(aid);
 async function copyText(s){try{await navigator.clipboard.writeText(s);toast('Đã sao chép link bài tập.')}catch{prompt('Sao chép link bài tập:',s)}}
+// Student contact directory is only read from the authorized class subcollection.
+const studentRef=(cid,sid)=>api.doc(db,'classes',cid,'students',sid);
+const rosterRef=cid=>api.collection(db,'classes',cid,'students');
+const normalizedName=s=>String(s||'').normalize('NFC').trim().replace(/\s+/g,' ').toLocaleLowerCase('vi');
+const cleanPhone=s=>String(s||'').trim().replace(/[\s.()-]/g,'');
+const validPhone=s=>s===''||/^\+?[0-9]{8,15}$/.test(s);
+async function getRoster(cid){
+  if(!canManage(cid))throw Error('Không có quyền xem danh sách lớp.');
+  return (await api.getDocs(rosterRef(cid))).docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>a.name.localeCompare(b.name,'vi'));
+}
+function rosterMarkup(c){
+ return '<div class="panel"><div class="section-head"><h2>Danh sách học sinh &amp; Zalo phụ huynh</h2><button class="btn light small" id="loadRoster">↻ Xem / làm mới</button></div><div class="space"></div><p class="muted mini">Chỉ giáo viên được phân công và quản lý cấp cao có quyền xem. Chỉ nhập số Zalo khi phụ huynh đồng ý nhận thông báo.</p><div class="space"></div><div id="rosterBody">Bấm Xem để mở danh sách.</div></div><div class="space"></div>';
+}
+async function renderRoster(cid,editing=null){
+ const out=document.querySelector('#rosterBody');if(!out||!canManage(cid))return;
+ out.textContent='Đang tải danh sách…';
+ try{
+  const students=await getRoster(cid);if(current!=='classDetail'||cloud.classId!==cid)return;
+  const selected=students.find(s=>s.id===editing);
+  out.innerHTML='<form id="studentForm"><div class="form-grid"><label class="field">Họ và tên học sinh<input name="studentName" required maxlength="80" value="'+esc(selected?.name||'')+'"></label><label class="field">Tên phụ huynh<input name="parentName" maxlength="80" value="'+esc(selected?.parentName||'')+'"></label><label class="field">Số điện thoại Zalo phụ huynh<input name="zalo" inputmode="tel" maxlength="25" placeholder="Số điện thoại Zalo" value="'+esc(selected?.zalo||'')+'"></label><label class="option"><input name="consent" type="checkbox" '+(selected?.consent?'checked':'')+'> Phụ huynh đồng ý nhận kết quả học tập qua Zalo</label></div><div class="space"></div><div class="actions"><button class="btn yellow" type="submit">'+(selected?'Lưu chỉnh sửa':'＋ Thêm học sinh')+'</button>'+(selected?'<button type="button" class="btn light" id="cancelStudent">Hủy chỉnh sửa</button>':'')+'</div></form><div class="space"></div><div class="table-scroll"><table><thead><tr><th>Học sinh</th><th>Phụ huynh</th><th>Zalo</th><th>Nhận thông báo</th><th>Thao tác</th></tr></thead><tbody>'+students.map(s=>'<tr><td>'+esc(s.name)+'</td><td>'+esc(s.parentName||'—')+'</td><td>'+esc(s.zalo||'—')+'</td><td>'+esc(s.active?(s.consent?'Đã đồng ý':'Chưa đồng ý'):'Đã tạm dừng')+'</td><td><button class="btn light small" data-edit-student="'+esc(s.id)+'">Sửa</button> <button class="btn light small" data-toggle-student="'+esc(s.id)+'">'+(s.active?'Tạm dừng':'Kích hoạt')+'</button></td></tr>').join('')+'</tbody></table></div>'+(students.length?'':'<p class="muted">Chưa có học sinh.</p>');
+  const form=out.querySelector('#studentForm');
+  form.onsubmit=async e=>{e.preventDefault();if(!canManage(cid))return;const f=new FormData(form),name=String(f.get('studentName')).trim(),parentName=String(f.get('parentName')).trim(),zalo=cleanPhone(f.get('zalo')),consent=f.has('consent');
+   if(!name||!validPhone(zalo)||(consent&&!zalo))return toast('Kiểm tra họ tên, số Zalo và sự đồng ý của phụ huynh.');
+   if(!selected&&students.some(s=>s.active&&normalizedName(s.name)===normalizedName(name)))return toast('Tên này đã có trong lớp. Nếu trùng tên thật, thêm ký hiệu phân biệt vào họ tên.');
+   const button=form.querySelector('button');button.disabled=true;try{const data={name,parentName,zalo,consent,active:selected?selected.active:true};if(selected)await api.setDoc(studentRef(cid,selected.id),data);else await api.addDoc(rosterRef(cid),data);await renderRoster(cid);toast('Đã lưu học sinh.')}catch(error){showError(error)}finally{button.disabled=false}};
+  const cancel=out.querySelector('#cancelStudent');if(cancel)cancel.onclick=()=>renderRoster(cid);
+  out.querySelectorAll('[data-edit-student]').forEach(b=>b.onclick=()=>renderRoster(cid,b.dataset.editStudent));
+  out.querySelectorAll('[data-toggle-student]').forEach(b=>b.onclick=async()=>{const s=students.find(x=>x.id===b.dataset.toggleStudent);if(!s||!canManage(cid))return;try{await api.updateDoc(studentRef(cid,s.id),{active:!s.active});await renderRoster(cid)}catch(error){showError(error)}});
+ }catch(error){out.textContent='Không tải được danh sách học sinh.';showError(error)}
+}
+function classResultTable(rs){
+  return table(rs).replace('<th>Ngày nộp</th>','<th>Ngày nộp</th><th>Thông báo phụ huynh</th>').replace(/<\/td><\/tr>/g,(()=>{let i=0;return()=>'</td><td><button class="btn light small" data-draft-parent="'+(i++)+'">Soạn Zalo</button></td></tr>'})())+'<div id="parentDraft"></div>';
+}
+function parentMessage(result,student){
+ return 'NgocMinh English – Kết quả học tập\nHọc sinh: '+student.name+'\nLớp: '+result.className+'\nBài tập: '+result.title+'\nĐiểm: '+grade(result)+'/10 ('+result.score+'/'+result.total+' câu đúng)\nThời gian làm: '+result.minutes+' phút\nNgày nộp: '+new Date(result.date).toLocaleDateString('vi-VN')+'\nCảm ơn phụ huynh đã đồng hành!';
+}
+async function copyPrivate(text,label){
+ try{await navigator.clipboard.writeText(text);toast('Đã sao chép '+label+'.')}catch{prompt('Sao chép '+label+' (không gửi tự động):',text)}
+}
+function wireParentDraft(root,rs,cid){
+ root.querySelectorAll('[data-draft-parent]').forEach(b=>b.onclick=async()=>{
+   if(!canManage(cid))return;
+   const r=rs[Number(b.dataset.draftParent)],out=root.querySelector('#parentDraft');if(!r||!out)return;
+   out.textContent='Đang kiểm tra danh sách học sinh của lớp…';
+   try{
+    const contacts=(await getRoster(cid)).filter(s=>s.active&&s.consent&&s.zalo&&normalizedName(s.name)===normalizedName(r.name));if(!root.isConnected)return;
+    if(!contacts.length){out.innerHTML='<p class="notice">Chưa tìm thấy học sinh có tên khớp chính xác và phụ huynh đồng ý nhận tin. Hãy kiểm tra danh sách lớp và họ tên người nộp bài trước khi gửi.</p>';return}
+    out.innerHTML='<section class="panel"><h2>Soạn thông báo Zalo</h2><p class="muted mini">Họ tên do học sinh nhập khi làm bài. Giáo viên cần đối chiếu lại danh tính, điểm và số điện thoại trước khi gửi. Website không tự gửi tin.</p><label class="field">Chọn đúng phụ huynh<select id="parentChoice"><option value="">Chọn người nhận…</option>'+contacts.map(s=>'<option value="'+esc(s.id)+'">'+esc(s.name)+' – '+esc(s.parentName||'Phụ huynh')+' – '+esc(s.zalo)+'</option>').join('')+'</select></label><div id="draftPreview"></div></section>';
+    const choose=out.querySelector('#parentChoice'),preview=out.querySelector('#draftPreview');
+    choose.onchange=()=>{const s=contacts.find(x=>x.id===choose.value);if(!s){preview.innerHTML='';return;}const msg=parentMessage(r,s);preview.innerHTML='<div class="space"></div><label class="field">Nội dung (có thể chỉnh sửa)<textarea id="zaloMessage" rows="7">'+esc(msg)+'</textarea></label><label class="option"><input type="checkbox" id="confirmParent"> Tôi đã kiểm tra đúng học sinh, kết quả và số Zalo của phụ huynh.</label><div class="space"></div><div class="actions"><button class="btn light" id="copyPhone" disabled>Sao chép số Zalo</button><button class="btn light" id="copyMessage" disabled>Sao chép tin nhắn</button><button class="btn yellow" id="openZalo" disabled>Mở Zalo Web</button></div><p class="muted mini">Tìm phụ huynh bằng số đã sao chép, kiểm tra đúng tài khoản rồi dán tin và tự bấm gửi.</p>';const check=preview.querySelector('#confirmParent'),phone=preview.querySelector('#copyPhone'),message=preview.querySelector('#copyMessage'),open=preview.querySelector('#openZalo');check.onchange=()=>{[phone,message,open].forEach(x=>x.disabled=!check.checked)};phone.onclick=()=>{if(check.checked&&canManage(cid))copyPrivate(s.zalo,'số Zalo')};message.onclick=()=>{if(check.checked&&canManage(cid))copyPrivate(preview.querySelector('#zaloMessage').value,'nội dung')};open.onclick=()=>{if(check.checked&&canManage(cid))window.open('https://chat.zalo.me/','_blank','noopener,noreferrer')}};
+   }catch(error){out.textContent='Không mở được thông báo. Kiểm tra quyền lớp.';showError(error)}
+ });
+}
+
 function classDetail(){
   const c=getClass(cloud.classId);if(!c)return route('classes');
   app.innerHTML='<button class="back" data-page="classes">‹ Danh sách lớp</button><div class="page-heading"><h1>'+esc(c.name)+'</h1><p>'+esc(c.program)+' · '+(c.active?'Đang hoạt động':'Tạm dừng')+'</p></div>'+(isAdmin()?'<form class="panel" id="classSettings"><h2>Phân công giáo viên</h2><p class="muted mini">Chọn giáo viên được truy cập lớp này. Bỏ chọn để thu hồi quyền.</p><div class="space"></div>'+cloud.teachers.map(t=>'<label class="option"><input type="checkbox" name="teacher" value="'+esc(t.email)+'" '+(c.teacherEmails.includes(t.email)?'checked ':'')+'><span>'+esc(t.name)+' · '+esc(t.email)+(t.active?'':' (Tạm khóa)')+'</span></label>').join('')+'<div class="space"></div><label class="option"><input type="checkbox" name="active" '+(c.active?'checked':'')+'> Lớp đang hoạt động</label><div class="space"></div><button class="btn yellow" type="submit">Lưu phân công</button></form><div class="space"></div>':'')+
-  '<div class="panel"><div class="section-head"><h2>Phiếu bài tập của lớp</h2><button class="btn yellow" id="newAssignment" '+(!c.active?'disabled':'')+'>＋ Tạo phiếu</button></div><div class="space"></div><form id="assignSeed" class="actions"><select name="seed" class="control" aria-label="Chọn phiếu mẫu" required><option value="">Chọn phiếu từ thư viện…</option>'+seeds.map(w=>'<option value="'+esc(w.id)+'">'+esc(w.title)+'</option>').join('')+'</select><button class="btn light" '+(!c.active?'disabled':'')+' type="submit">Giao phiếu có sẵn</button></form><div class="space"></div>'+(cloud.assignments.length?cloud.assignments.map(a=>'<div class="builder-q"><div class="builder-top"><strong>'+esc(a.title)+'</strong><span class="tag">'+(a.active?'Đang mở':'Đã đóng')+'</span></div><p class="muted mini">'+a.total+' câu · '+esc(a.unit)+'</p><div class="space"></div><div class="actions"><button class="btn light small" data-copy="'+esc(a.id)+'">Sao chép link học sinh</button><button class="btn light small" data-toggle-assignment="'+esc(a.id)+'">'+(a.active?'Đóng phiếu':'Mở phiếu')+'</button><button class="btn light small" data-response="'+esc(a.id)+'">Xem kết quả</button></div></div>').join(''):'<p class="muted">Chưa có phiếu được giao.</p>')+'</div><div class="space"></div><div id="assignmentResults"></div>';
+  rosterMarkup(c)+'<div class="panel"><div class="section-head"><h2>Phiếu bài tập của lớp</h2><button class="btn yellow" id="newAssignment" '+(!c.active?'disabled':'')+'>＋ Tạo phiếu</button></div><div class="space"></div><form id="assignSeed" class="actions"><select name="seed" class="control" aria-label="Chọn phiếu mẫu" required><option value="">Chọn phiếu từ thư viện…</option>'+seeds.map(w=>'<option value="'+esc(w.id)+'">'+esc(w.title)+'</option>').join('')+'</select><button class="btn light" '+(!c.active?'disabled':'')+' type="submit">Giao phiếu có sẵn</button></form><div class="space"></div>'+(cloud.assignments.length?cloud.assignments.map(a=>'<div class="builder-q"><div class="builder-top"><strong>'+esc(a.title)+'</strong><span class="tag">'+(a.active?'Đang mở':'Đã đóng')+'</span></div><p class="muted mini">'+a.total+' câu · '+esc(a.unit)+'</p><div class="space"></div><div class="actions"><button class="btn light small" data-copy="'+esc(a.id)+'">Sao chép link học sinh</button><button class="btn light small" data-toggle-assignment="'+esc(a.id)+'">'+(a.active?'Đóng phiếu':'Mở phiếu')+'</button><button class="btn light small" data-response="'+esc(a.id)+'">Xem kết quả</button></div></div>').join(''):'<p class="muted">Chưa có phiếu được giao.</p>')+'</div><div class="space"></div><div id="assignmentResults"></div>';
+  document.querySelector('#loadRoster').onclick=()=>renderRoster(c.id);
   const settings=document.querySelector('#classSettings');if(settings)settings.onsubmit=async e=>{e.preventDefault();let f=new FormData(settings),emails=f.getAll('teacher');if(emails.length>30)return toast('Tối đa 30 giáo viên/lớp.');try{await api.updateDoc(api.doc(db,'classes',c.id),{teacherEmails:emails,active:f.has('active')});await refreshStaff();await openClass(c.id);toast('Đã lưu quyền lớp học.')}catch(ex){showError(ex)}};
   document.querySelector('#newAssignment').onclick=()=>{builderDraft=null;route('builder')};
   document.querySelector('#assignSeed').onsubmit=async e=>{e.preventDefault();let w=seeds.find(w=>w.id===new FormData(e.target).get('seed'));if(!w)return;try{await publishAssignment(w,c.id);await openClass(c.id);toast('Đã giao phiếu. Sao chép link để gửi học sinh.')}catch(ex){showError(ex)}};
   app.querySelectorAll('[data-copy]').forEach(b=>b.onclick=()=>copyText(shareLink(c.id,b.dataset.copy)));
   app.querySelectorAll('[data-toggle-assignment]').forEach(b=>b.onclick=async()=>{let a=cloud.assignments.find(a=>a.id===b.dataset.toggleAssignment);try{await api.updateDoc(assignmentRef(c.id,a.id),{active:!a.active});await openClass(c.id)}catch(e){showError(e)}});
-  app.querySelectorAll('[data-response]').forEach(b=>b.onclick=async()=>{const a=cloud.assignments.find(a=>a.id===b.dataset.response),out=document.querySelector('#assignmentResults');out.innerHTML='<div class="panel">Đang tải kết quả…</div>';try{const rs=(await api.getDocs(api.collection(db,'classes',c.id,'assignments',a.id,'results'))).docs.map(d=>normalizeResult(d.data()));out.innerHTML='<div class="panel"><div class="section-head"><h2>'+esc(a.title)+' — '+rs.length+' bài nộp</h2><button class="btn light" id="exportOne">Tải CSV</button></div>'+table(rs)+'</div>';document.querySelector('#exportOne').onclick=()=>exportResults(rs)}catch(e){out.textContent='Không truy cập được kết quả.';showError(e)}});
+  app.querySelectorAll('[data-response]').forEach(b=>b.onclick=async()=>{const a=cloud.assignments.find(a=>a.id===b.dataset.response),out=document.querySelector('#assignmentResults');out.innerHTML='<div class="panel">Đang tải kết quả…</div>';try{const rs=(await api.getDocs(api.collection(db,'classes',c.id,'assignments',a.id,'results'))).docs.map(d=>normalizeResult(d.data()));out.innerHTML='<div class="panel"><div class="section-head"><h2>'+esc(a.title)+' — '+rs.length+' bài nộp</h2><button class="btn light" id="exportOne">Tải CSV</button></div>'+classResultTable(rs)+'</div>';wireParentDraft(out,rs,c.id);document.querySelector('#exportOne').onclick=()=>exportResults(rs)}catch(e){out.textContent='Không truy cập được kết quả.';showError(e)}});
 }
 async function publishAssignment(w,cid){
   const c=getClass(cid);if(!c||!c.active||!canManage(cid))throw Error('Không có quyền.');
@@ -454,7 +509,7 @@ function exportResults(rs){const cell=v=>'"'+String(v).replace(/"/g,'""')+'"';co
 async function cloudDashboard(){
   if(!isStaff())return route('login');
   app.innerHTML='<div class="page-heading"><h1>Tổng quan kết quả</h1><p>Kết quả đã nộp từ các lớp mà bạn được phép quản lý.</p></div><div class="panel"><label class="field">Lớp<select id="resultClass"><option value="">Chọn lớp…</option>'+cloud.classes.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join('')+'</select></label><div class="space"></div><div id="resultOut" class="muted">Chọn lớp để tải danh sách bài nộp.</div></div>';
-  const select=document.querySelector('#resultClass');select.onchange=async()=>{const cid=select.value,out=document.querySelector('#resultOut');if(!cid){out.textContent='Chọn lớp để tải kết quả.';return;}out.textContent='Đang tải dữ liệu…';try{const assignments=await api.getDocs(api.collection(db,'classes',cid,'assignments'));const groups=await Promise.all(assignments.docs.map(a=>api.getDocs(api.collection(db,'classes',cid,'assignments',a.id,'results'))));const rs=groups.flatMap(g=>g.docs.map(d=>normalizeResult(d.data()))).sort((a,b)=>b.date.localeCompare(a.date));if(select.value!==cid)return;out.innerHTML='<div class="section-head"><h2>'+rs.length+' bài nộp · Điểm TB '+(rs.length?(rs.reduce((s,r)=>s+Number(grade(r)),0)/rs.length).toFixed(1):'–')+'</h2><button class="btn light" id="exportClass">Tải CSV</button></div>'+table(rs);document.querySelector('#exportClass').onclick=()=>exportResults(rs)}catch(e){out.textContent='Không tải được dữ liệu.';showError(e)}};
+  const select=document.querySelector('#resultClass');select.onchange=async()=>{const cid=select.value,out=document.querySelector('#resultOut');if(!cid){out.textContent='Chọn lớp để tải kết quả.';return;}out.textContent='Đang tải dữ liệu…';try{const assignments=await api.getDocs(api.collection(db,'classes',cid,'assignments'));const groups=await Promise.all(assignments.docs.map(a=>api.getDocs(api.collection(db,'classes',cid,'assignments',a.id,'results'))));const rs=groups.flatMap(g=>g.docs.map(d=>normalizeResult(d.data()))).sort((a,b)=>b.date.localeCompare(a.date));if(select.value!==cid)return;out.innerHTML='<div class="section-head"><h2>'+rs.length+' bài nộp · Điểm TB '+(rs.length?(rs.reduce((s,r)=>s+Number(grade(r)),0)/rs.length).toFixed(1):'–')+'</h2><button class="btn light" id="exportClass">Tải CSV</button></div>'+classResultTable(rs);wireParentDraft(out,rs,cid);document.querySelector('#exportClass').onclick=()=>exportResults(rs)}catch(e){out.textContent='Không tải được dữ liệu.';showError(e)}};
 }
 
 try {
