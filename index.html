@@ -140,6 +140,7 @@ footer{background:transparent;color:#867365}a:focus-visible,button:focus-visible
 <main id="app" tabindex="-1"><section class="panel" role="status"><h2>Đang tải thư viện bài tập…</h2><p>Nếu trang không tự mở, vui lòng tải lại.</p><noscript><p>Vui lòng bật JavaScript để sử dụng phiếu bài tập.</p></noscript></section></main><footer>© NgocMinh English · Hệ thống học tập trực tuyến</footer></div></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="academy-worksheets.js?v=1"></script>
+<script src="grade2-worksheet-data.js?v=1"></script>
 <script src="starters-tests.js?v=1"></script>
 <script src="phonics-world-1.js?v=1"></script>
 <script src="phonics-pronunciation.js?v=1"></script>
@@ -164,7 +165,7 @@ if(typeof ACADEMY_WORKSHEETS!=='undefined')seeds.push(...ACADEMY_WORKSHEETS.map(
 // Keep the existing flashcard deck and move its paired quiz into the Unit Tests library.
 seeds.forEach(w=>{if(w.id==='grade2-vocab')w.section='test'});
 const opwDecks=(window.OPW1_DECKS||[]).map(d=>({id:'opw1-u'+d.unit,cat:'grade1',section:'vocab',unit:'Unit '+d.unit,title:'Oxford Phonics World 1 · Unit '+d.unit,letters:d.letters,opw:true,flash:d.cards,stations:[]}));
-let worksheets=[...seeds,...opwDecks],results=load('results',[]),filter='Tất cả',query='',teacher=false,current='library',active=null,draft=null,station=0,selectedClass='Tất cả',builderDraft=null;
+let worksheets=[...seeds,...opwDecks,...(window.GRADE2_WORKSHEETS||[]).map(w=>({...w,cat:"grade2"}))],results=load('results',[]),filter='Tất cả',query='',teacher=false,current='library',active=null,draft=null,station=0,selectedClass='Tất cả',builderDraft=null;
 let sampleResults=[];
 const pages={report:'Báo cáo chi tiết',flashcards:'Học từ vựng',login:'Đăng nhập',account:'Tài khoản',classes:'Lớp học',teachers:'Quản lý giáo viên',classDetail:'Quản lý lớp',join:'Mở phiếu bài tập',library:'Thư viện bài tập',history:'Bài đã hoàn thành',dashboard:'Tổng quan kết quả',builder:'Tạo phiếu bài tập',category:'Danh sách bài tập',intro:'Bắt đầu làm bài',quiz:'Làm bài tập',success:'Kết quả bài làm'};
 function toast(s){const t=document.querySelector('#toast');t.textContent=s;t.style.display='block';clearTimeout(toast.timer);toast.timer=setTimeout(()=>t.style.display='none',3200)}
@@ -180,7 +181,7 @@ const MODES=[
 let selectedCourse='all',selectedMode='unit',vocabIndex=0,vocabOpen=false;
 const TEST_MODE={id:"test",label:"Unit Tests",hint:"Bài kiểm tra và worksheet Vocabulary theo Unit",tint:"#e1f1ec",accent:"#19684e"};
 function modesFor(c){return c.id==="grade2"?[MODES[0],TEST_MODE,{...MODES[1],hint:"Học từ vựng bằng Flashcards"},MODES[2],SOUND_MODE]:c.id==='grade1'?MODES.map(m=>m.id==='vocab'?{...m,hint:'Oxford Phonics World 1 · Flashcards'}:m):MODES}
-function modeTitle(c,m){
+function modeTitle(c,m){if(c.id==='grade2'&&m==='unit')return 'Worksheet theo từng Unit';
  if(m==="test")return "Unit Tests";if(m==="sounds")return "Sounds and Letters";
  if(m==='unit'&&['starters','movers','flyers'].includes(c.id))return 'Luyện đề '+c.name;
  if(m==='unit'&&c.id==='grammar')return 'Bài tập tổng hợp';
@@ -189,7 +190,7 @@ function modeTitle(c,m){
 }
 function modeItems(id,mode){return worksheets.filter(w=>w.cat===id&&(['grade2','grade1'].includes(id)&&mode==='vocab'?!!w.flash:w.section===mode))}
 function numMode(id,mode){return modeItems(id,mode).length}
-function modeCount(c,m){const ws=modeItems(c.id,m.id);if(c.id==='grade2'&&m.id==='test'){const t=ws.filter(isUnitTest).length;return t+' bài Test · '+(ws.length-t)+' phiếu từ vựng'}if(c.id==='grade1'&&m.id==='vocab')return ws.filter(w=>w.opw).length+' Unit · '+ws.filter(w=>w.opw).reduce((n,w)=>n+w.flash.length,0)+' thẻ';if(c.id==='grade2'&&m.id==='vocab')return ws.length+' bộ flashcard';return ws.length+' nội dung'}
+function modeCount(c,m){const ws=modeItems(c.id,m.id);if(c.id==='grade2'&&m.id==='unit'){const g=ws.filter(w=>w.grade2Book);return g.filter(w=>w.unit.startsWith('Unit')).length+' Unit · '+g.filter(w=>w.unit.startsWith('Review')).length+' Review';}if(c.id==='grade2'&&m.id==='test'){const t=ws.filter(isUnitTest).length;return t+' bài Test · '+(ws.length-t)+' phiếu từ vựng'}if(c.id==='grade1'&&m.id==='vocab')return ws.filter(w=>w.opw).length+' Unit · '+ws.filter(w=>w.opw).reduce((n,w)=>n+w.flash.length,0)+' thẻ';if(c.id==='grade2'&&m.id==='vocab')return ws.length+' bộ flashcard';return ws.length+' nội dung'}
 function sectionCard(c,m){
  return '<button class="subject-card" data-course-mode="'+esc(c.id)+'|'+m.id+'" style="--tint:'+m.tint+';--accent:'+m.accent+'"><div class="subject-art" data-art="'+m.id+'" aria-hidden="true">'+(m.id==='grammar'?'<div class="grammar-labels"><span>S</span><span>V</span><span>O</span></div>':'')+'</div><div class="subject-content"><h3>'+esc(modeTitle(c,m.id))+'</h3><p>'+esc(m.hint)+'</p><div class="subject-bottom"><span>'+esc(modeCount(c,m))+'</span><strong>Mở →</strong></div></div></button>'
 }
@@ -249,13 +250,16 @@ function workbookNorm(s){return norm(s).replace(/[.!?]+$/,'').replace(/[,;]+/g,'
 function workbookCorrect(q,v){const f=q.unordered?s=>workbookNorm(s).split(/\s+/).filter(Boolean).sort().join(' '):workbookNorm;return [q.a,...(q.accept||[])].some(a=>f(a)===f(v))}
 function workbookQuiz(){
  const w=active,s=w.stations[station],checked=draft.checked[station],done=draft.checked.filter(Boolean).length,all=done===w.stations.length;
- const figure=ACADEMY_WORKSHEET_ART[s.art]||'';
+ const figure=w.grade2Book?(window.GRADE2_PAGE_ART?.[s.art]||''):(ACADEMY_WORKSHEET_ART[s.art]||'');
  const fields=s.questions.map((q,j)=>{
    const val=draft.answers[station][j]||'',cl=checked?(isCorrect(q,val)?'correct':'wrong'):'';
    const input=q.type==='mc'?'<select data-wq="'+j+'" aria-label="'+esc(q.q)+'" '+(checked?'disabled':'')+' class="'+cl+'"><option value="">Chọn đáp án</option>'+q.o.map(o=>'<option '+(o===val?'selected':'')+' value="'+esc(o)+'">'+esc(o)+'</option>').join('')+'</select>':'<input data-wq="'+j+'" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="'+esc(q.q)+'" placeholder="Nhập đáp án" value="'+esc(val)+'" '+(checked?'disabled':'')+' class="'+cl+'">';
    return '<label class="test-question"><strong>'+esc(q.q.replace(/^Activity \d+ · /,''))+'</strong>'+input+(checked?'<span class="answer-explain">'+(isCorrect(q,val)?'✓ Chính xác':'Đáp án: '+esc(q.a))+'</span>':'')+'</label>'
  }).join('');
- app.innerHTML='<button class="back" data-page="library">‹ Thư viện (lưu tiến độ)</button><div class="page-heading"><h1>'+esc(w.title)+'</h1><p>'+esc(draft.name)+' · '+esc(draft.className)+'</p></div><div class="panel wb-progress"><div><strong>'+done+'/'+w.stations.length+' Activities đã hoàn thành</strong><div class="progress-bar"><span style="width:'+(100*done/w.stations.length)+'%"></span></div></div><div class="wb-nav">'+w.stations.map((s,i)=>'<button class="station-button '+(draft.checked[i]?'done ':'')+(i===station?'active':'')+'" data-station="'+i+'"><strong>'+(draft.checked[i]?'✓':i+1)+'</strong>Activity '+(i+1)+'</button>').join('')+'</div>'+(all?'<button class="btn green" id="submit">'+(numQ(w)?'Nộp bài cho giáo viên':'Hoàn thành luyện tập')+'</button>':'')+'</div><section class="panel test-activity"><div class="test-activity-top"><h2>'+esc(s.name)+'</h2><span class="tag">'+(s.questions.length?s.questions.length+' câu tự chấm':'Thực hành')+'</span></div><div class="test-activity-grid wb-grid"><div class="test-art"><img src="'+esc(figure)+'" alt="Worksheet gốc '+esc(w.title)+'"><button id="wbzoom" type="button" class="btn light small">Phóng to / thu nhỏ đề</button></div><div class="test-responses"><p class="muted mini">'+esc(s.tip||'Quan sát đúng Activity trên worksheet gốc và trả lời bên dưới.')+'</p>'+(s.manual?'<div class="notice">'+esc(s.manual)+'</div>':'')+(s.note?'<div class="notice">'+esc(s.note)+'</div>':'')+(checked&&s.questions.length?'<div class="score"><strong>'+count(s,station)+'/'+s.questions.length+'</strong><div>Đã kiểm tra · Activity đã khóa</div></div>':'')+fields+'<p id="wbCompletion" class="muted mini"></p>'+(checked?(station<w.stations.length-1?'<button class="btn yellow" data-station="'+(station+1)+'">Activity tiếp theo →</button>':'<span class="tag">✓ Đã hoàn thành</span>'):'<button class="btn orange" id="check">'+(s.questions.length?'Kiểm tra đáp án':'Đã thực hành xong')+'</button>')+'</div></div></section><p class="muted mini test-credit">Academy Stars 1 · © Macmillan Publishers Limited 2017.</p>';
+ app.innerHTML='<button class="back" data-page="library">‹ Thư viện (lưu tiến độ)</button><div class="page-heading"><h1>'+esc(w.title)+'</h1><p>'+esc(draft.name)+' · '+esc(draft.className)+'</p></div><div class="panel wb-progress"><div><strong>'+done+'/'+w.stations.length+' Activities đã hoàn thành</strong><div class="progress-bar"><span style="width:'+(100*done/w.stations.length)+'%"></span></div></div><div class="wb-nav">'+w.stations.map((s,i)=>'<button class="station-button '+(draft.checked[i]?'done ':'')+(i===station?'active':'')+'" data-station="'+i+'"><strong>'+(draft.checked[i]?'✓':i+1)+'</strong>Activity '+(i+1)+'</button>').join('')+'</div>'+(all?'<button class="btn green" id="submit">'+(numQ(w)?'Nộp bài cho giáo viên':'Hoàn thành luyện tập')+'</button>':'')+'</div><section class="panel test-activity"><div class="test-activity-top"><h2>'+esc(s.name)+'</h2><span class="tag">'+(s.questions.length?s.questions.length+' câu tự chấm':'Thực hành')+'</span></div><div class="test-activity-grid wb-grid"><div class="test-art"><img id="wbFigure" '+(figure?'src="'+esc(figure)+'"':'hidden')+' alt="Worksheet gốc '+esc(w.title)+'">' + (w.grade2Book&&!figure?'<p id="wbArtStatus" class="muted mini">Đang tải hình đề...</p>':'') + '<button id="wbzoom" type="button" class="btn light small">Phóng to / thu nhỏ đề</button></div><div class="test-responses"><p class="muted mini">'+esc(s.tip||'Quan sát đúng Activity trên worksheet gốc và trả lời bên dưới.')+'</p>'+(s.manual?'<div class="notice">'+esc(s.manual)+'</div>':'')+(s.note?'<div class="notice">'+esc(s.note)+'</div>':'')+(checked&&s.questions.length?'<div class="score"><strong>'+count(s,station)+'/'+s.questions.length+'</strong><div>Đã kiểm tra · Activity đã khóa</div></div>':'')+fields+'<p id="wbCompletion" class="muted mini"></p>'+(checked?(station<w.stations.length-1?'<button class="btn yellow" data-station="'+(station+1)+'">Activity tiếp theo →</button>':'<span class="tag">✓ Đã hoàn thành</span>'):'<button class="btn orange" id="check">'+(s.questions.length?'Kiểm tra đáp án':'Đã thực hành xong')+'</button>')+'</div></div></section><p class="muted mini test-credit">'+(w.grade2Book?'Tiếng Anh 2 · Tài liệu giáo viên cung cấp.':'Academy Stars 1 · © Macmillan Publishers Limited 2017.')+'</p>';
+ if(w.grade2Book&&!figure){
+  const img=document.querySelector('#wbFigure'),status=document.querySelector('#wbArtStatus');getGrade2Art(s.art).then(data=>{if(!img?.isConnected)return;img.src=data;img.hidden=false;status?.remove()}).catch(()=>{if(status?.isConnected){status.textContent='Không tải được hình. Bấm để thử lại.';status.tabIndex=0;status.style.cursor='pointer';status.onclick=()=>workbookQuiz();status.onkeydown=e=>{if(e.key==='Enter')workbookQuiz()}}});
+ }
  const update=()=>{const n=draft.answers[station].filter(a=>a.trim()).length,btn=document.querySelector('#check');document.querySelector('#wbCompletion').textContent=checked?'✓ Activity đã hoàn thành':s.questions.length?n+'/'+s.questions.length+' câu đã trả lời':'Tự thực hành theo đề trước khi đánh dấu hoàn thành.';if(btn)btn.disabled=n!==s.questions.length};
  app.querySelectorAll('[data-wq]').forEach(el=>el.addEventListener(el.tagName==='SELECT'?'change':'input',()=>{draft.answers[station][+el.dataset.wq]=el.value;persistDraft();update()}));update();
  document.querySelector('#wbzoom').onclick=()=>{document.querySelector('.wb-grid').classList.toggle('wb-zoom')};
@@ -306,9 +310,27 @@ function opwFlashcards(w){
 function flashcardCatalog(c,ws){
  app.innerHTML='<button class="back" data-page="library">‹ Về thư viện</button><section class="course-heading" style="--tint:'+c.tint+';--accent:'+c.accent+'"><span class="course-symbol">'+esc(c.symbol)+'</span><div><h1>'+esc(c.name)+'</h1><p>Học từ vựng · Flashcards</p></div></section><div class="mode-tabs">'+modesFor(c).map(m=>'<button class="class-tab '+(m.id===selectedMode?'active':'')+'" data-course-mode="'+c.id+'|'+m.id+'">'+esc(modeTitle(c,m.id))+'</button>').join('')+'</div><div class="section-head"><div><h2>Flashcards</h2><p>Học từ mới bằng thẻ từ. Phiếu luyện tập Vocabulary nằm trong Unit Tests.</p></div><span class="muted">'+ws.length+' bộ thẻ</span></div><div class="recent-grid">'+(ws.length?ws.map(w=>'<article class="worksheet-card"><span class="tag">'+esc(w.unit)+'</span><h3>'+esc(w.title)+'</h3><p class="muted mini">'+w.flash.length+' thẻ từ</p><button class="btn light" data-flash="'+esc(w.id)+'">Học flashcards</button></article>').join(''):'<div class="panel muted">Chưa có bộ flashcard.</div>')+'</div>';
 }
+function grade2BookCatalog(c,ws){
+ const book=ws.filter(w=>w.grade2Book),other=ws.filter(w=>!w.grade2Book);
+ const card=w=>'<article class="worksheet-card"><span class="tag">'+esc(w.unit)+'</span><h3>'+esc(w.title.includes(' – ')?w.title.split(' – ')[1]:w.title)+'</h3><p class="muted mini">'+numQ(w)+' câu tự chấm · '+(w.stations.length===5?'3 trang bài tập + 2 trang thực hành':'3 trang ôn tập')+'</p><button class="btn light" data-start="'+esc(w.id)+'">Mở worksheet →</button></article>';
+ const groups=Array.from({length:4},(_,i)=>{const a=4*i+1,b=4*i+4;const list=book.filter(w=>{const n=Number(w.unit.replace(/[^0-9]/g,''));return w.unit.startsWith('Unit')?n>=a&&n<=b:n===i+1});return '<section class="academy-unit"><h2>Unit '+a+'–'+b+' &amp; Review '+(i+1)+'</h2><div class="academy-grid">'+list.map(card).join('')+'</div></section>'}).join('');
+ app.innerHTML='<button class="back" data-page="library">‹ Về thư viện</button><section class="course-heading" style="--tint:'+c.tint+';--accent:'+c.accent+'"><span class="course-symbol">'+esc(c.symbol)+'</span><div><h1>'+esc(c.name)+'</h1><p>Worksheet theo từng Unit</p></div></section><div class="mode-tabs">'+modesFor(c).map(m=>'<button class="class-tab '+(m.id===selectedMode?'active':'')+'" data-course-mode="'+c.id+'|'+m.id+'">'+esc(modeTitle(c,m.id))+'</button>').join('')+'</div><div class="section-head"><div><h2>Tiếng Anh 2 · Worksheet theo từng Unit</h2><p>16 Unit, 4 Review · Bài tập tương tác có đáp án và chấm điểm.</p></div></div>'+groups+(other.length?'<section class="academy-unit"><h2>Phiếu bài tập bổ sung</h2><div class="academy-grid">'+other.map(w=>'<article class="worksheet-card"><span class="tag">'+esc(w.unit)+'</span><h3>'+esc(w.title)+'</h3><p class="muted mini">'+numQ(w)+' câu</p><button class="btn light" data-start="'+esc(w.id)+'">Mở worksheet →</button></article>').join('')+'</div></section>':'');
+}
+const grade2ArtLoads=new Map();
+function getGrade2Art(key){
+ const ready=window.GRADE2_PAGE_ART?.[key];if(ready)return Promise.resolve(ready);
+ const src=window.GRADE2_ASSET_MAP?.[key];if(!src)return Promise.reject(new Error('Thiếu dữ liệu hình.'));
+ if(!grade2ArtLoads.has(src)){
+  const loading=new Promise((resolve,reject)=>{const el=document.createElement('script');el.src=src+'?v=1';el.onload=resolve;el.onerror=()=>{el.remove();reject(new Error('Không tải được hình.'))};document.head.appendChild(el)});
+  grade2ArtLoads.set(src,loading);loading.catch(()=>grade2ArtLoads.delete(src));
+ }
+ return grade2ArtLoads.get(src).then(()=>{const data=window.GRADE2_PAGE_ART?.[key];if(!data)throw new Error('Thiếu hình.');return data});
+}
+
 function category(){
  const c=cats.find(c=>c.id===courseId);if(!c)return route('library');
  const ws=modeItems(courseId,selectedMode);
+ if(c.id==='grade2'&&selectedMode==='unit')return grade2BookCatalog(c,ws);
  if(c.id==='grade2'&&selectedMode==='test')return testCatalog(c,ws);
  if(c.id==='grade1'&&selectedMode==='vocab')return opwCatalog(c,ws);
  if(c.id==='grade2'&&selectedMode==='vocab')return flashcardCatalog(c,ws);
