@@ -127,7 +127,7 @@ footer{background:transparent;color:#867365}a:focus-visible,button:focus-visible
 .opw-hint{font-size:16px!important;margin:18px 0!important;font-weight:650}
 .opw-controls{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
 .opw-controls button{min-height:48px;white-space:normal}
-.opw-audio{margin:14px 0 0}.opw-audio button{width:100%;min-height:48px;background:#d9efff;color:#164f80;border:1px solid #a8d6f5;font-size:17px}.opw-audio-status{font-size:13px!important;min-height:1.2em;margin:7px 0 0!important}.opw-list-note{color:#617485;font-size:13px;margin:16px 0}
+.opw-audio{margin:14px 0 0}.opw-audio button{width:100%;min-height:48px;background:#d9efff;color:#164f80;border:1px solid #a8d6f5;font-size:17px}.opw-audio-status{font-size:13px!important;min-height:1.2em;margin:7px 0 0!important}.opw-audio-credit{font-size:12px!important;color:#536a7a!important;margin:4px 0 0!important;line-height:1.5}.opw-audio-credit a{color:#24577b;text-decoration:underline}.opw-list-note{color:#617485;font-size:13px;margin:16px 0}
 @media(prefers-reduced-motion:reduce){.opw-inner{transition:none}}
 </style></head>
 <body>
@@ -142,6 +142,7 @@ footer{background:transparent;color:#867365}a:focus-visible,button:focus-visible
 <script src="academy-worksheets.js?v=1"></script>
 <script src="starters-tests.js?v=1"></script>
 <script src="phonics-world-1.js?v=1"></script>
+<script src="phonics-pronunciation.js?v=1"></script>
 <script>
 "use strict";
 const app=document.querySelector('#app'), crumb=document.querySelector('#crumb'), role=document.querySelector('#role');
@@ -168,7 +169,7 @@ let sampleResults=[];
 const pages={report:'Báo cáo chi tiết',flashcards:'Học từ vựng',login:'Đăng nhập',account:'Tài khoản',classes:'Lớp học',teachers:'Quản lý giáo viên',classDetail:'Quản lý lớp',join:'Mở phiếu bài tập',library:'Thư viện bài tập',history:'Bài đã hoàn thành',dashboard:'Tổng quan kết quả',builder:'Tạo phiếu bài tập',category:'Danh sách bài tập',intro:'Bắt đầu làm bài',quiz:'Làm bài tập',success:'Kết quả bài làm'};
 function toast(s){const t=document.querySelector('#toast');t.textContent=s;t.style.display='block';clearTimeout(toast.timer);toast.timer=setTimeout(()=>t.style.display='none',3200)}
 function safeReplaceUrl(url){try{if(typeof window.history?.replaceState==='function')window.history.replaceState(null,'',url)}catch(e){console.warn('Không thể cập nhật địa chỉ trình duyệt:',e.message)}}
-function route(page){if(current==='flashcards'&&active?.opw&&page!=='flashcards')window.speechSynthesis?.cancel();if(staffPages.includes(page)&&!isStaff())page='login';if(page==='teachers'&&!isAdmin())page='classes';current=page;if(['library','history','report'].includes(page)&&!params.has('assignment')){safeReplaceUrl({library:'#phieubaitap',history:'#ketqua',report:'#baocao'}[page])}crumb.textContent=pages[page]||pages.library;document.querySelectorAll('[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===page||(b.dataset.page==='library'&&['category','intro','quiz','success','flashcards'].includes(page))));updateNav();render();window.scrollTo(0,0)}
+function route(page){if(current==='flashcards'&&active?.opw&&page!=='flashcards')stopOpwAudio();if(staffPages.includes(page)&&!isStaff())page='login';if(page==='teachers'&&!isAdmin())page='classes';current=page;if(['library','history','report'].includes(page)&&!params.has('assignment')){safeReplaceUrl({library:'#phieubaitap',history:'#ketqua',report:'#baocao'}[page])}crumb.textContent=pages[page]||pages.library;document.querySelectorAll('[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===page||(b.dataset.page==='library'&&['category','intro','quiz','success','flashcards'].includes(page))));updateNav();render();window.scrollTo(0,0)}
 const numQ=w=>w.stations.reduce((n,s)=>n+s.questions.length,0);
 /* Personal class library: original layout, independent practice and local reports. */
 const MODES=[
@@ -268,27 +269,38 @@ function opwCatalog(c,ws){
  const deckCard=w=>'<article class="opw-tile"><div class="opw-illustrations" aria-hidden="true">'+w.flash.filter((f,i)=>i%4===0).slice(0,3).map(f=>'<img loading="lazy" src="'+esc(f.image)+'" alt="">').join('')+'</div><h3>'+esc(w.unit)+'</h3><p>'+esc(w.letters)+'</p><small>'+w.flash.length+' thẻ hình và chữ</small><button class="btn light" data-flash="'+esc(w.id)+'">Học flashcards</button></article>';
  app.innerHTML='<button class="back" data-page="library">‹ Về thư viện</button><section class="course-heading" style="--tint:'+c.tint+';--accent:'+c.accent+'"><span class="course-symbol">'+esc(c.symbol)+'</span><div><h1>'+esc(c.name)+'</h1><p>Học từ vựng · Flashcards</p></div></section><div class="mode-tabs">'+modesFor(c).map(m=>'<button class="class-tab '+(m.id===selectedMode?'active':'')+'" data-course-mode="'+c.id+'|'+m.id+'">'+esc(modeTitle(c,m.id))+'</button>').join('')+'</div><div class="section-head"><div><h2>Oxford Phonics World 1</h2><p>The Alphabet · Chọn Unit để học thẻ từ.</p></div><span class="muted">'+decks.length+' Unit · '+decks.reduce((total,w)=>total+w.flash.length,0)+' thẻ</span></div><div class="opw-grid">'+decks.map(deckCard).join('')+'</div>'+(extra.length?'<div class="section-head"><h2>Bộ thẻ bổ sung</h2></div><div class="recent-grid">'+extra.map(w=>'<article class="worksheet-card"><span class="tag">'+esc(w.unit)+'</span><h3>'+esc(w.title)+'</h3><p class="muted mini">'+w.flash.length+' thẻ từ</p><button class="btn light" data-flash="'+esc(w.id)+'">Học flashcards</button></article>').join('')+'</div>':'')+'<p class="opw-list-note">Từ vựng và hình minh họa dựa trên bộ thẻ Oxford Phonics World 1 do giáo viên cung cấp.</p>';
 }
+let opwPlayer=null;
+function stopOpwAudio(){
+ if(opwPlayer){opwPlayer.onended=null;opwPlayer.onerror=null;opwPlayer.onplaying=null;opwPlayer.pause();opwPlayer=null}
+}
 function opwFlashcards(w){
  const f=w.flash[vocabIndex],last=vocabIndex===w.flash.length-1;
- app.innerHTML='<button class="back" data-page="category">‹ Về danh sách Unit</button><div class="panel opw-study"><span class="tag">Oxford Phonics World 1</span><h1>'+esc(w.unit)+' · '+esc(w.letters)+'</h1><p>Thẻ '+(vocabIndex+1)+' / '+w.flash.length+'</p><div class="opw-progress" role="progressbar" aria-label="Tiến độ bộ thẻ" aria-valuenow="'+(vocabIndex+1)+'" aria-valuemin="0" aria-valuemax="'+w.flash.length+'"><span style="width:'+((vocabIndex+1)/w.flash.length*100)+'%"></span></div><button type="button" id="opwFlip" class="opw-flip" aria-label="Lật thẻ để xem từ"><span class="opw-inner"><span class="opw-face opw-front" id="opwFront"><img src="'+esc(f.image)+'" alt="Hình minh họa"></span><span class="opw-face opw-back" id="opwBack" aria-hidden="true"><strong lang="en">'+esc(f.word)+'</strong></span></span></button><p class="opw-hint" id="opwHint" aria-live="polite">Chạm vào hình để xem từ tiếng Anh</p><div class="opw-controls"><button class="btn light" id="opwPrev" '+(vocabIndex===0?'disabled':'')+'>‹ Thẻ trước</button><button class="btn light" id="opwNext">'+(last?'↻ Học lại':'Thẻ tiếp theo ›')+'</button></div><div class="opw-audio"><button class="btn light" id="opwHear" type="button">🔊 Nghe phát âm</button><p id="opwAudioStatus" aria-live="polite" class="opw-audio-status"></p></div><p class="opw-list-note">Không tính điểm · Em có thể lật thẻ và ôn lại nhiều lần.</p></div>';
- const hear=document.getElementById('opwHear'),audioStatus=document.getElementById('opwAudioStatus');
- const speech=window.speechSynthesis;
- if(!speech||!window.SpeechSynthesisUtterance){hear.disabled=true;audioStatus.textContent='Trình duyệt này chưa hỗ trợ phát âm tự động.'}
- else hear.onclick=()=>{
-  speech.cancel();
-  const utter=new SpeechSynthesisUtterance(f.word);
-  utter.lang='en-US';utter.rate=0.82;utter.pitch=1;
-  const voices=speech.getVoices(),us=voices.filter(v=>/^en[-_]US$/i.test(v.lang));const preferred=us.find(v=>v.localService&&v.default)||us.find(v=>v.localService)||us.find(v=>v.default)||us[0];
-  if(preferred)utter.voice=preferred;
-  utter.onstart=()=>{audioStatus.textContent='Đang đọc…'};
-  utter.onend=()=>{audioStatus.textContent=''};
-  utter.onerror=(e)=>{if(!['canceled','interrupted'].includes(e.error))audioStatus.textContent='Chưa phát được âm thanh. Em thử lại hoặc bật giọng English (United States) trên thiết bị.'};
-  audioStatus.textContent='';speech.speak(utter);
- };
+ app.innerHTML='<button class="back" data-page="category">‹ Về danh sách Unit</button><div class="panel opw-study"><span class="tag">Oxford Phonics World 1</span><h1>'+esc(w.unit)+' · '+esc(w.letters)+'</h1><p>Thẻ '+(vocabIndex+1)+' / '+w.flash.length+'</p><div class="opw-progress" role="progressbar" aria-label="Tiến độ bộ thẻ" aria-valuenow="'+(vocabIndex+1)+'" aria-valuemin="0" aria-valuemax="'+w.flash.length+'"><span style="width:'+((vocabIndex+1)/w.flash.length*100)+'%"></span></div><button type="button" id="opwFlip" class="opw-flip" aria-label="Lật thẻ để xem từ"><span class="opw-inner"><span class="opw-face opw-front" id="opwFront"><img src="'+esc(f.image)+'" alt="Hình minh họa"></span><span class="opw-face opw-back" id="opwBack" aria-hidden="true"><strong lang="en">'+esc(f.word)+'</strong></span></span></button><p class="opw-hint" id="opwHint" aria-live="polite">Chạm vào hình để xem từ tiếng Anh</p><div class="opw-controls"><button class="btn light" id="opwPrev" '+(vocabIndex===0?'disabled':'')+'>‹ Thẻ trước</button><button class="btn light" id="opwNext">'+(last?'↻ Học lại':'Thẻ tiếp theo ›')+'</button></div><div class="opw-audio"><button class="btn light" id="opwHear" type="button">🔊 Nghe phát âm</button><p id="opwAudioStatus" aria-live="polite" class="opw-audio-status"></p><p id="opwAudioCredit" class="opw-audio-credit"></p></div><p class="opw-list-note">Không tính điểm · Em có thể lật thẻ và ôn lại nhiều lần.</p></div>';
+ const hear=document.getElementById('opwHear'),audioStatus=document.getElementById('opwAudioStatus'),credit=document.getElementById('opwAudioCredit');
+ const rec=window.OPW1_AUDIO?.[f.word];
+ if(!rec){hear.disabled=true;audioStatus.textContent='Chưa tải được bản thu. Em thử làm mới trang.'}
+ else {
+  const accent=rec.accent.startsWith('US')?'Anh–Mỹ':rec.accent==='UK'?'Anh–Anh':rec.accent==='Canada'?'Anh–Canada':'Anh–Úc';
+  credit.append(document.createTextNode(accent+' · '));
+  const source=document.createElement('a');source.href=rec.source;source.target='_blank';source.rel='noopener noreferrer';source.textContent='Nguồn: '+rec.author;
+  credit.append(source,document.createTextNode(' · '));
+  if(rec.licenseUrl){const lic=document.createElement('a');lic.href=rec.licenseUrl;lic.target='_blank';lic.rel='noopener noreferrer';lic.textContent=rec.license;credit.append(lic)}else credit.append(document.createTextNode(rec.license));
+  credit.append(document.createTextNode(' · MP3, cân chỉnh âm lượng'));
+  hear.onclick=()=>{
+   stopOpwAudio();
+   const player=new Audio(rec.src);opwPlayer=player;player.volume=1;
+   audioStatus.textContent='Đang tải âm thanh…';
+   player.onplaying=()=>{if(opwPlayer===player)audioStatus.textContent='Đang đọc…'};
+   player.onended=()=>{if(opwPlayer===player){audioStatus.textContent='';opwPlayer=null}};
+   const fail=()=>{if(opwPlayer===player){audioStatus.textContent='Chưa phát được âm thanh. Em thử lại nhé.';opwPlayer=null}};
+   player.onerror=fail;
+   player.play().catch(fail);
+  };
+ }
  const flip=document.getElementById('opwFlip');
  flip.onclick=()=>{vocabOpen=!vocabOpen;flip.classList.toggle('is-flipped',vocabOpen);flip.setAttribute('aria-label',vocabOpen?'Lật lại để xem hình':'Lật thẻ để xem từ');document.getElementById('opwFront').setAttribute('aria-hidden',String(vocabOpen));document.getElementById('opwBack').setAttribute('aria-hidden',String(!vocabOpen));document.getElementById('opwHint').textContent=vocabOpen?'Chạm vào chữ để xem lại hình':'Chạm vào hình để xem từ tiếng Anh'};
- document.getElementById('opwPrev').onclick=()=>{if(vocabIndex>0){speech?.cancel();vocabIndex--;vocabOpen=false;opwFlashcards(w)}};
- document.getElementById('opwNext').onclick=()=>{speech?.cancel();vocabIndex=last?0:vocabIndex+1;vocabOpen=false;opwFlashcards(w)};
+ document.getElementById('opwPrev').onclick=()=>{if(vocabIndex>0){stopOpwAudio();vocabIndex--;vocabOpen=false;opwFlashcards(w)}};
+ document.getElementById('opwNext').onclick=()=>{stopOpwAudio();vocabIndex=last?0:vocabIndex+1;vocabOpen=false;opwFlashcards(w)};
 }
 
 function flashcardCatalog(c,ws){
