@@ -1323,7 +1323,12 @@ async function readBundle(cat,kind){
  worksheets=worksheets.filter(w=>!scoped.some(x=>x.id===w.id)).concat(scoped);
  Object.assign(window,data.globals||{});
  if(v2.length){
-  const extra=parse(v2);if(!Array.isArray(extra?.worksheets))throw Error('Dữ liệu Phiên bản 2 lỗi');
+  const joinedV2=v2.sort((a,b)=>a.index-b.index).map(x=>x.payload).join('');
+  if(cat==='grade6'){
+   const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(joinedV2)))).map(x=>x.toString(16).padStart(2,'0')).join('');
+   if(digest!=='276fc3f452db29d3ced80a832d5331c95dd657fdcc9273001b9a3f6b27b390d6')return;
+  }
+  const extra=JSON.parse(joinedV2);if(!Array.isArray(extra?.worksheets))throw Error('Dữ liệu Phiên bản 2 lỗi');
   const additions=extra.worksheets.filter(w=>w.cat===cat&&(w.section||'unit')==='unit').map(w=>({...w,id:String(w.id).startsWith('v2-')?w.id:'v2-'+w.id,version:2,section:'unit'}));
   worksheets=worksheets.filter(w=>!additions.some(x=>x.id===w.id)).concat(additions);
   const manualKey='G'+Number(cat.slice(5))+'_MANUAL',extraManual=extra.globals?.[manualKey];
