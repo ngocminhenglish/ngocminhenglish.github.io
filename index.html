@@ -981,7 +981,7 @@ async function initCloud(){
     const base='https://www.gstatic.com/firebasejs/11.10.0/';
     const [f,a,d]=await Promise.all([import(base+'firebase-app.js'),import(base+'firebase-auth.js'),import(base+'firebase-firestore.js')]);
     api={...f,...a,...d};
-    const firebase=api.initializeApp(PERSONAL_FIREBASE_CONFIG);
+    const firebase=profileFirebase(activeProfileName);
     auth=api.getAuth(firebase);db=api.getFirestore(firebase);cloud.ready=true;
     let first=true;
     api.onAuthStateChanged(auth,async u=>{
@@ -1286,25 +1286,7 @@ updateNav=function(){
 };
 role.onclick=()=>route(isStudent()||isStaff()?'account':'studentLogin');
 login=function(){loginOriginal();app.insertAdjacentHTML('beforeend','<p style="text-align:center"><button class="btn light" data-page="studentLogin">Học sinh / phụ huynh dùng mã truy cập</button></p>')};
-function studentLogin(){
- app.innerHTML='<section class="panel intro"><span class="tag">NgocMinh English</span><h1>Đăng nhập học sinh</h1><p class="muted">Nhập đúng số Zalo đăng ký và mã kích hoạt giáo viên gửi riêng. Mã chỉ sử dụng trên thiết bị/trình duyệt đầu tiên; hãy duy trì đăng nhập. Không cần email.</p><form id="studentLoginForm"><label class="field">Số Zalo đã đăng ký<input required name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="VD: 09…"></label><label class="field">Mã kích hoạt một lần<input required name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Mã giáo viên gửi"></label><div class="space"></div><button class="btn yellow" type="submit" '+(!cloud.ready?'disabled':'')+'>Vào lớp của em</button></form><p class="muted mini" id="studentLoginStatus">'+(cloud.ready?'Chưa nhận mã? Hãy liên hệ giáo viên.':'Đang kết nối hệ thống…')+'</p><div class="space"></div><button class="btn light" data-page="login">Giáo viên / quản trị đăng nhập Google</button> <button class="btn light" data-page="library">Về thư viện</button></section>';
- document.querySelector('#studentLoginForm').onsubmit=async e=>{
-  e.preventDefault();const f=new FormData(e.target),phone=phoneKey(f.get('phone')),code=normalizeCode(f.get('code'));const msg=document.querySelector('#studentLoginStatus'),btn=e.target.querySelector('button');
-  if(!/^\d{8,15}$/.test(phone)||!/^[0-9A-F]{24}$/.test(code)){msg.textContent='Kiểm tra số Zalo và mã kích hoạt 24 ký tự.';return}
-  btn.disabled=true;msg.textContent='Đang kiểm tra quyền lớp…';
-  try{
-   if(auth.currentUser&&!auth.currentUser.isAnonymous)await api.signOut(auth);
-   if(!auth.currentUser)await api.signInAnonymously(auth);
-   const redeem=async phoneValue=>{const codeId=await accessHash(phoneValue,code), batch=api.writeBatch(db);
-    batch.update(inviteRef(codeId),{claimedUid:auth.currentUser.uid,claimedAt:api.serverTimestamp()});
-    batch.set(studentSessionRef(auth.currentUser.uid),{codeId});
-    await batch.commit();};
-   await redeem(phone);
-   if(!await verifyMember(true))throw Error('Không có quyền');
-   if(validId(params.get('class'))&&validId(params.get('assignment'))){await openAssigned(params.get('class'),params.get('assignment'));}else route('myAssignments');
-  }catch(error){console.error(error.code||error.message);if(document.querySelector('#studentLoginStatus'))msg.textContent='Số Zalo hoặc mã không đúng, mã đã kích hoạt trên thiết bị khác hoặc bị thu hồi. Hãy liên hệ giáo viên.';btn.disabled=false;}
- };
-}
+
 account=function(){
  if(!isStudent())return accountOriginal();
  app.innerHTML='<section class="panel intro"><h1>'+esc(studentDisplayName(enrollment.name))+'</h1><p>'+esc(enrollment.className)+' · '+esc(cats.find(c=>c.id===enrollment.cat)?.name||'')+'</p><div class="actions"><button class="btn yellow" data-page="myAssignments">Bài tập được giao</button><button class="btn light" data-page="library">Thư viện</button><button class="btn danger" id="studentLogout">Đăng xuất</button></div></section>';
@@ -2383,8 +2365,168 @@ asBookCatalog=function(c,book,part='',unit=''){as2CatalogBase(c,book,part,unit);
 const as2AccountBase=account;account=function(){as2AccountBase();if(isAdmin()&&PROTECTED_BUILD)app.insertAdjacentHTML('beforeend','<section class="panel"><button class="btn yellow" data-course-mode="grade3|unit">Nhập Academy Stars 2 – Lớp 3</button></section>')};
 const as2ModeCountOld=modeCount;modeCount=function(c,m){if(newPrimaryUnitFolders(c.id)&&['unit','test'].includes(m.id)){const rows=primaryUnitRows(c.id,m.id==='test'?'test':'worksheet');return loadedPrograms.has(c.id)?rows.length+(m.id==='test'?' bài Test':' worksheet'):(m.id==='test'?'Test theo Unit':'Worksheet theo Unit');}if(newPrimaryUnitFolders(c.id)&&loadedPrograms.has(c.id))return modeItems(c.id,m.id).length+' nội dung';if(['grade2','grade3'].includes(c.id)&&['unit','test'].includes(m.id)){const loaded=loadedPrograms.has(c.id),book=c.id==='grade2'?'as1':'as2',rows=asBookItems(c.id,book).filter(w=>m.id==='test'?isUnitTest(w):!isUnitTest(w));return loaded?(rows.length?rows.length+(m.id==='test'?' bài Test':' worksheet'):'Chưa đồng bộ'):(m.id==='test'?'Test theo Unit · '+(c.id==='grade2'?'Academy Stars 1':'Academy Stars 2'):'10 Unit · '+(c.id==='grade2'?'Academy Stars 1':'Academy Stars 2'))}if(['as1','as2'].includes(m.id)){const rows=asBookItems(c.id,m.id);return rows.length?rows.filter(w=>!isUnitTest(w)).length+' worksheet · '+rows.filter(isUnitTest).length+' test':m.id==='as1'?'50 worksheet · 12 test':'10 Unit · Worksheet & Test'}if(c.id==='grade2'&&m.id==='grammar')return loadedPrograms.has(c.id)?modeItems(c.id,m.id).length+' nội dung':'Chuyên đề bổ sung';return as2ModeCountOld(c,m)};
 
+
+/* Independent device enrolment profiles. No changes to server rules, invite claims,
+   student IDs, assignment IDs or result paths. Browser registry contains only opaque
+   Firebase app names; each profile has its own Firebase Auth UID + persisted session. */
+const PROFILE_DEFAULT='[DEFAULT]', PROFILE_STAFF='nm-staff-v1', PROFILE_KEY='device-profile-apps-v1', PROFILE_LAST='device-profile-last-v1', PROFILE_TAB='nm-active-profile-v1';
+const validProfileName=n=>n===PROFILE_DEFAULT||n===PROFILE_STAFF||(/^nm-pupil-[0-9a-f]{32}$/.test(n||''));
+function savedProfileNames(){
+ const rows=load(PROFILE_KEY,[]);
+ return [PROFILE_DEFAULT,...new Set((Array.isArray(rows)?rows:[]).filter(n=>validProfileName(n)&&n!==PROFILE_DEFAULT&&n!==PROFILE_STAFF))].slice(0,21);
+}
+function initialProfileName(){
+ let tab='';try{tab=sessionStorage.getItem(PROFILE_TAB)||''}catch(_){}
+ const n=tab||load(PROFILE_LAST,PROFILE_DEFAULT);
+ return validProfileName(n)&&(n===PROFILE_STAFF||savedProfileNames().includes(n))?n:PROFILE_DEFAULT;
+}
+const activeProfileName=initialProfileName();
+function profileFirebase(n){
+ if(!validProfileName(n))throw Error('Invalid profile');
+ return api.getApps().find(a=>a.name===n)||(n===PROFILE_DEFAULT?api.initializeApp(PERSONAL_FIREBASE_CONFIG):api.initializeApp(PERSONAL_FIREBASE_CONFIG,n));
+}
+function profileServices(n){
+ const a=profileFirebase(n);return {auth:api.getAuth(a),db:api.getFirestore(a)};
+}
+function rememberProfile(n){
+ const rows=savedProfileNames().filter(x=>x!==PROFILE_DEFAULT);
+ if(rows.includes(n))return true;
+ if(rows.length>=20)return false;
+ return save(PROFILE_KEY,[...rows,n])&&savedProfileNames().includes(n);
+}
+function forgetProfile(n){
+ if(n===PROFILE_DEFAULT||n===PROFILE_STAFF)return;
+ save(PROFILE_KEY,savedProfileNames().filter(x=>x!==PROFILE_DEFAULT&&x!==n));
+}
+function switchProfile(n,teacher=false,preserveLink=false){
+ if(!validProfileName(n)||(n!==PROFILE_STAFF&&!savedProfileNames().includes(n)))return toast('Hồ sơ không hợp lệ.');
+ if(integrity?.running||integrity?.saving){toast('Hãy hoàn tất bài hoặc chờ lưu trạng thái trước khi chuyển hồ sơ.');return;}
+ const stored=save(PROFILE_LAST,n);
+ let tabStored=false;try{sessionStorage.setItem(PROFILE_TAB,n);tabStored=sessionStorage.getItem(PROFILE_TAB)===n}catch(_){}
+ if(!stored&&!tabStored)return toast('Trình duyệt đang chặn lưu phiên. Hãy bật lưu dữ liệu trang web.');
+ const dest=new URL(location.pathname,location.origin);
+ if(teacher)dest.hash='teacher-login';
+ else if(preserveLink){const cid=params.get('class'),aid=params.get('assignment');if(validId(cid))dest.searchParams.set('class',cid);if(validId(aid))dest.searchParams.set('assignment',aid);}
+ location.replace(dest.href);
+}
+async function readDeviceProfile(n){
+ const p=profileServices(n);await p.auth.authStateReady();
+ const u=p.auth.currentUser;
+ if(!u?.isAnonymous)return null;
+ const s=await api.getDocFromServer(api.doc(p.db,'studentSessions',u.uid));
+ if(!s.exists())return null;
+ const codeId=s.data().codeId;
+ if(!/^[0-9a-f]{64}$/.test(codeId||''))return null;
+ const i=await api.getDocFromServer(api.doc(p.db,'studentInvites',codeId));
+ if(!i.exists())return null;
+ const m=i.data();
+ if(m.active!==true||m.claimedUid!==u.uid||!validId(m.classId)||!validId(m.studentId))return null;
+ const c=await api.getDocFromServer(api.doc(p.db,'classes',m.classId));
+ if(!c.exists()||c.data().active!==true)return null;
+ return {name:n,studentName:studentDisplayName(m.name),classId:m.classId,className:c.data().name};
+}
+async function showDeviceProfiles(box){
+ if(!box)return;
+ box.innerHTML='<p class="muted mini">Đang kiểm tra hồ sơ đã kích hoạt trên trình duyệt này…</p>';
+ if(!cloud.ready)return;
+ const names=savedProfileNames();
+ const rows=await Promise.all(names.map(async name=>{try{return await readDeviceProfile(name)}catch(_){return {name,unavailable:true}}}));
+ if(!box.isConnected)return;
+ const valid=rows.filter(r=>r&&!r.unavailable);
+ const unavailable=rows.filter((r,i)=>names[i]!==PROFILE_DEFAULT&&(r===null||r.unavailable)).length;
+ box.innerHTML='<h3>Hồ sơ học sinh trên thiết bị này</h3>'+ (valid.length?valid.map(r=>'<div class="builder-q" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><div><strong>'+esc(r.studentName)+'</strong><p class="muted mini">'+esc(r.className)+'</p></div><button type="button" class="btn '+(r.name===activeProfileName&&isStudent()?'light':'yellow')+' small" data-device-profile="'+esc(r.name)+'">'+(r.name===activeProfileName&&isStudent()?'Đang học · Mở lớp':'Vào lớp này')+'</button></div>').join(''):'<p class="muted mini">Chưa thấy hồ sơ đã kích hoạt. Thêm hồ sơ bằng số Zalo và mã riêng của học sinh.</p>')+(unavailable?'<p class="muted mini">'+unavailable+' hồ sơ chưa xác minh được (mất kết nối hoặc quyền đã hết hạn). Tải lại trang để thử; nếu bị thu hồi, liên hệ giáo viên.</p>':'');
+ box.querySelectorAll('[data-device-profile]').forEach(b=>b.onclick=()=>{
+  const r=valid.find(x=>x.name===b.dataset.deviceProfile);if(!r)return;
+  const preserve=validId(params.get('class'))&&params.get('class')===r.classId;
+  if(r.name===activeProfileName&&isStudent()){if(preserve&&validId(params.get('assignment')))openAssigned(r.classId,params.get('assignment'));else route('myAssignments');}
+  else switchProfile(r.name,false,preserve);
+ });
+}
+let addingDeviceProfile=false;
+function studentLogin(){
+ app.innerHTML='<section class="panel intro"><span class="tag">NgocMinh English</span><h1>Chọn học sinh / lớp học</h1><p class="muted">Một thiết bị có thể lưu nhiều hồ sơ. Chọn đúng học sinh và lớp; bài được giao và kết quả sẽ tách riêng.</p><div id="deviceProfiles"></div><div class="space"></div><h3>Thêm lớp hoặc học sinh</h3><p class="muted mini">Nhập số Zalo đã đăng ký và mã riêng của lớp/học sinh. Mỗi mã chỉ kích hoạt một lần. Không cần đăng xuất hồ sơ đang học.</p><form id="studentLoginForm"><label class="field">Số Zalo đã đăng ký<input required name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="VD: 09…"></label><label class="field">Mã kích hoạt một lần<input required name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Mã giáo viên gửi"></label><div class="space"></div><button class="btn yellow" type="submit" '+(!cloud.ready||addingDeviceProfile?'disabled':'')+'>Thêm hồ sơ / vào lớp</button></form><p class="muted mini" id="studentLoginStatus">'+(cloud.ready?'Mỗi học sinh/lớp dùng mã được cấp riêng.':'Đang kết nối hệ thống…')+'</p><div class="space"></div><button class="btn light" data-page="login">Giáo viên / quản trị đăng nhập Google</button> <button class="btn light" data-page="library">Về thư viện</button></section>';
+ showDeviceProfiles(app.querySelector('#deviceProfiles'));
+ document.querySelector('#studentLoginForm').onsubmit=async e=>{
+  e.preventDefault();if(!cloud.ready||addingDeviceProfile||integrity?.running)return;
+  const f=new FormData(e.target),phone=phoneKey(f.get('phone')),code=normalizeCode(f.get('code'));
+  const msg=app.querySelector('#studentLoginStatus'),btn=e.target.querySelector('button');
+  if(!/^\d{8,15}$/.test(phone)||!/^[0-9A-F]{24}$/.test(code)){msg.textContent='Kiểm tra số Zalo và mã kích hoạt 24 ký tự.';return}
+  addingDeviceProfile=true;btn.disabled=true;msg.textContent='Đang kiểm tra mã riêng…';
+  const name='nm-pupil-'+Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
+  let p,claimAttempted=false,claimCommitted=false;
+  try{
+   // Record the random app name before redemption so an interrupted activation
+   // can be recovered without reusing the code or replacing an existing UID.
+   if(!rememberProfile(name)){msg.textContent='Không lưu được hồ sơ (trình duyệt chặn lưu dữ liệu hoặc đã đủ 20 hồ sơ). Chưa dùng mã.';return;}
+   p=profileServices(name);await p.auth.authStateReady();
+   await api.setPersistence(p.auth,api.browserLocalPersistence);
+   const {user}=await api.signInAnonymously(p.auth);
+   const codeId=await accessHash(phone,code),batch=api.writeBatch(p.db);
+   batch.update(api.doc(p.db,'studentInvites',codeId),{claimedUid:user.uid,claimedAt:api.serverTimestamp()});
+   batch.set(api.doc(p.db,'studentSessions',user.uid),{codeId});
+   claimAttempted=true;await batch.commit();claimCommitted=true;
+   const verified=await readDeviceProfile(name);
+   if(!verified)throw Error('Chưa xác minh được hồ sơ mới');
+   msg.textContent='Đã thêm hồ sơ. Đang mở lớp…';
+   switchProfile(name,false,params.get('class')===verified.classId);
+  }catch(error){
+   const rejected=!claimAttempted||(!claimCommitted&&['permission-denied','not-found','invalid-argument','failed-precondition'].includes(error?.code));
+   if(rejected){
+    if(p)try{await api.signOut(p.auth)}catch(_){}
+    forgetProfile(name);
+    msg.textContent='Không kích hoạt được. Kiểm tra số Zalo, mã, hoặc liên hệ giáo viên nếu mã đã dùng/thu hồi. Hồ sơ cũ vẫn giữ nguyên.';
+   }else{
+    msg.textContent='Chưa xác nhận được kết quả kích hoạt do kết nối. Không nhập lại mã ngay; hãy tải lại trang và chọn hồ sơ nếu đã được lưu.';
+   }
+   showDeviceProfiles(app.querySelector('#deviceProfiles'));
+  }finally{addingDeviceProfile=false;btn.disabled=false}
+ };
+}
+async function switchToTeacher(){
+ if(integrity?.running||integrity?.saving)return;
+ try{
+  const p=profileServices(PROFILE_DEFAULT);await p.auth.authStateReady();
+  switchProfile(p.auth.currentUser?.isAnonymous?PROFILE_STAFF:PROFILE_DEFAULT,true);
+ }catch(_){toast('Chưa kết nối được. Hãy thử lại.')}
+}
+const profileLoginBase=login;
+login=function(){
+ if(activeProfileName!==PROFILE_DEFAULT&&activeProfileName!==PROFILE_STAFF||isStudent()){
+  app.innerHTML='<section class="panel intro"><h1>Đăng nhập giáo viên</h1><p class="muted">Giữ nguyên các hồ sơ học sinh trên thiết bị khi chuyển sang tài khoản giáo viên.</p><button class="btn yellow" id="teacherProfileSwitch">Chuyển sang tài khoản giáo viên</button> <button class="btn light" data-page="studentLogin">Chọn học sinh / lớp học</button></section>';
+  app.querySelector('#teacherProfileSwitch').onclick=switchToTeacher;return;
+ }
+ profileLoginBase();
+};
+const profileAccountBase=account;
+account=function(){
+ profileAccountBase();
+ if(isStudent()){
+  app.insertAdjacentHTML('afterbegin','<div class="panel"><h3>Thêm hoặc chuyển lớp / học sinh</h3><p class="muted mini">Không đăng xuất khi muốn chuyển lớp hoặc đổi sang học sinh khác dùng chung số Zalo.</p><button class="btn yellow" data-page="studentLogin">Chọn hồ sơ / thêm lớp</button></div>');
+  const exit=app.querySelector('#studentLogout');if(exit){exit.textContent='Đăng xuất hồ sơ này';exit.onclick=async()=>{if(integrity?.running||integrity?.saving)return;if(!confirm('Đăng xuất hồ sơ này sẽ cần mã mới của giáo viên để vào lại. Các hồ sơ khác vẫn giữ nguyên. Tiếp tục?'))return;exit.disabled=true;try{await api.deleteDoc(studentSessionRef(auth.currentUser.uid));}catch(_){}try{await api.signOut(auth);forgetProfile(activeProfileName);clearPrivate();safeReplaceUrl(location.pathname);switchProfile(PROFILE_DEFAULT);}catch(e){showError(e);exit.disabled=false}};}
+ }else if(isStaff()){
+  app.insertAdjacentHTML('beforeend','<section class="panel"><button class="btn light" data-page="studentLogin">Chọn hồ sơ học sinh trên thiết bị</button></section>');
+ }
+};
+const profileAssignmentsBase=myAssignments;
+myAssignments=async function(){
+ const pending=profileAssignmentsBase();
+ if(current==='myAssignments'&&isStudent()){
+  const heading=app.querySelector('.page-heading');
+  if(heading)heading.insertAdjacentHTML('afterend','<div class="actions" style="margin-bottom:16px"><button class="btn light" data-page="studentLogin">↔ Chuyển lớp / học sinh</button></div>');
+ }
+ return pending;
+};
+const profileLibraryBase=library;
+library=function(){
+ profileLibraryBase();
+ if(isStudent()){
+  const bar=app.querySelector('.notice');
+  if(bar)bar.insertAdjacentHTML('beforeend',' <button class="btn light small" data-page="studentLogin">↔ Chuyển lớp / học sinh</button>');
+ }
+};
+
 try {
-  route(params.has('assignment')?'join':validId(params.get('class'))?'studentLogin':({'#ketqua':'history','#baocao':'report'}[location.hash]||'library'));
+  route(location.hash==='#teacher-login'?'login':params.has('assignment')?'join':validId(params.get('class'))?'studentLogin':({'#ketqua':'history','#baocao':'report'}[location.hash]||'library'));
   initCloud();
 } catch (e) {
   console.error('Không thể mở trang học tập:',e);
