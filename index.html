@@ -170,6 +170,7 @@ footer{background:transparent;color:#867365}a:focus-visible,button:focus-visible
 </style>
 
 <style>.unit-report-text{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:.93rem;line-height:1.55;background:rgba(128,128,128,.07);border-radius:12px;padding:14px;margin:12px 0}.unit-summary-grid{display:grid;gap:7px}.unit-summary-row{display:flex;justify-content:space-between;gap:8px;align-items:center;text-align:left;border:1px solid rgba(128,128,128,.25);border-radius:10px;background:transparent;color:inherit;padding:12px;cursor:pointer;flex-wrap:wrap}.unit-lesson-list{display:grid;gap:8px;margin:12px 0}.unit-lesson{border-bottom:1px solid rgba(128,128,128,.22);padding:9px 0;display:grid;gap:4px}.unit-lesson small{opacity:.75}.unit-complete{color:#187640}.unit-missing{color:#a04424}.staff-nav{flex-wrap:wrap}#unitDeadlineForm{margin-top:12px}#assignDeadline,#builderDeadline,#unitNewDeadline{max-width:100%}</style><style>.v2-quiz .v2-select{display:block;width:100%;max-width:42rem;min-height:44px;border:1px solid #b7a9a4;border-radius:8px;background:#fff;color:#332720;padding:9px;font:inherit}.v2-quiz .v2-exercise-image figcaption{text-align:center;font-size:.9rem;color:#65534e}.v2-quiz .v2-exercise-image img{max-height:420px;object-fit:contain}</style>
+<style>.answer-review{margin-top:20px}.answer-review .review-item{border:1px solid #ddd7d0;border-left:4px solid #96a3a0;border-radius:9px;padding:13px 16px;margin:12px 0;overflow-wrap:anywhere}.answer-review .review-item.correct{border-left-color:#237b54;background:#f3fbf5}.answer-review .review-item.wrong{border-left-color:#b84343;background:#fff6f5}.answer-review .review-item.manual{border-left-color:#bd8c34;background:#fffaf0}.answer-review .review-head{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}.answer-review .correct .review-status{color:#176341}.answer-review .wrong .review-status{color:#9f2626}.answer-review .manual .review-status{color:#855900}.answer-review p{margin:7px 0;line-height:1.5}.answer-review .review-question{font-weight:500}</style>
 </head>
 <body>
 <div class="shell horizontal-shell"><div class="workspace"><header class="topbar">
@@ -1899,7 +1900,18 @@ classDetail=function(){
 const inboxOldIntro=intro;
 intro=function(){inboxOldIntro();if(active?.assigned&&!active.preview&&isStudent()){const b=app.querySelector('.back[data-page="library"]');if(b){b.dataset.page='myAssignments';b.textContent='‹ Về bài tập được giao';}}};
 const inboxOldSuccess=success;
-success=function(){inboxOldSuccess();if(lastResult?.assigned&&isStudent()){const b=app.querySelector('[data-page="library"]');if(b){b.dataset.page='myAssignments';b.textContent='Về bài tập được giao';}}};
+success=function(){
+ inboxOldSuccess();
+ if(lastResult?.assigned&&isStudent()){const b=app.querySelector('[data-page="library"]');if(b){b.dataset.page='myAssignments';b.textContent='Về bài tập được giao';}}
+ const r=lastResult,rows=Array.isArray(r?.detail)?r.detail:[];
+ if(!rows.length)return;
+ const review=rows.filter(q=>q.manual).length,correct=rows.filter(q=>!q.manual&&q.correct).length,wrong=rows.length-review-correct;
+ app.insertAdjacentHTML('beforeend','<section class="panel answer-review"><h2>Chi tiết đáp án</h2><p class="muted">'+correct+' đúng · '+wrong+' sai'+(review?' · '+review+' chờ giáo viên chấm':'')+'</p>'+rows.map((q,j)=>{
+  const status=q.manual?'manual':q.correct?'correct':'wrong',label=q.manual?'Chờ giáo viên chấm':q.correct?'✓ Đúng':'✗ Sai';
+  const expected=q.expected==null||q.expected===''?'Chưa có đáp án xác định':q.expected;
+  return '<article class="review-item '+status+'"><div class="review-head"><strong>Câu '+(j+1)+'</strong><span class="review-status">'+label+'</span></div><p class="review-question">'+v2Format(q.question||'')+'</p><p><strong>Em trả lời:</strong> '+v2Format(q.answer||'—')+'</p><p><strong>'+(q.manual?'Hướng dẫn chấm:':'Đáp án đúng:')+'</strong> '+v2Format(expected)+'</p></article>';
+ }).join('')+'</section>');
+};
 
 
 /* Unit progress and deadline reminders — staff-only; no external messaging. */
