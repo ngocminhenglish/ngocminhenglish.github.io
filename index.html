@@ -171,6 +171,7 @@ footer{background:transparent;color:#867365}a:focus-visible,button:focus-visible
 
 <style>.unit-report-text{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:.93rem;line-height:1.55;background:rgba(128,128,128,.07);border-radius:12px;padding:14px;margin:12px 0}.unit-summary-grid{display:grid;gap:7px}.unit-summary-row{display:flex;justify-content:space-between;gap:8px;align-items:center;text-align:left;border:1px solid rgba(128,128,128,.25);border-radius:10px;background:transparent;color:inherit;padding:12px;cursor:pointer;flex-wrap:wrap}.unit-lesson-list{display:grid;gap:8px;margin:12px 0}.unit-lesson{border-bottom:1px solid rgba(128,128,128,.22);padding:9px 0;display:grid;gap:4px}.unit-lesson small{opacity:.75}.unit-complete{color:#187640}.unit-missing{color:#a04424}.staff-nav{flex-wrap:wrap}#unitDeadlineForm{margin-top:12px}#assignDeadline,#builderDeadline,#unitNewDeadline{max-width:100%}</style><style>.v2-quiz .v2-select{display:block;width:100%;max-width:42rem;min-height:44px;border:1px solid #b7a9a4;border-radius:8px;background:#fff;color:#332720;padding:9px;font:inherit}.v2-quiz .v2-exercise-image figcaption{text-align:center;font-size:.9rem;color:#65534e}.v2-quiz .v2-exercise-image img{max-height:420px;object-fit:contain}</style>
 <style>.answer-review{margin-top:20px}.answer-review .review-item{border:1px solid #ddd7d0;border-left:4px solid #96a3a0;border-radius:9px;padding:13px 16px;margin:12px 0;overflow-wrap:anywhere}.answer-review .review-item.correct{border-left-color:#237b54;background:#f3fbf5}.answer-review .review-item.wrong{border-left-color:#b84343;background:#fff6f5}.answer-review .review-item.manual{border-left-color:#bd8c34;background:#fffaf0}.answer-review .review-head{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}.answer-review .correct .review-status{color:#176341}.answer-review .wrong .review-status{color:#9f2626}.answer-review .manual .review-status{color:#855900}.answer-review p{margin:7px 0;line-height:1.5}.answer-review .review-question{font-weight:500}</style>
+<link rel="stylesheet" href="program-covers.css?v=1">
 </head>
 <body>
 <div class="shell horizontal-shell"><div class="workspace"><header class="topbar">
@@ -228,17 +229,71 @@ function modeCount(c,m){if(c.id==="grade9"||c.id==="grade8"||c.id==="grade7")ret
 function sectionCard(c,m){
  return '<button class="subject-card" data-course-mode="'+esc(c.id)+'|'+m.id+'" style="--tint:'+m.tint+';--accent:'+m.accent+'"><div class="subject-art" data-art="'+(c.id==='grade1'&&m.id==='grammar'?'test':m.id)+'" aria-hidden="true">'+(m.id==='grammar'&&c.id!=='grade1'?'<div class="grammar-labels"><span>S</span><span>V</span><span>O</span></div>':'')+'</div><div class="subject-content"><h3>'+esc(modeTitle(c,m.id))+'</h3><p>'+esc(m.hint)+'</p><div class="subject-bottom"><span>'+esc(modeCount(c,m))+'</span><strong>Mở →</strong></div></div></button>'
 }
+/* Library navigation is presentation only: the existing program IDs, access checks,
+   worksheet sources, assignment routing and Firebase collections remain unchanged. */
+const LIBRARY_GROUPS=[
+ {id:'primary',name:'Tiếng Anh Tiểu học',subtitle:'Lớp 1–5',ids:['grade1','grade2','grade3','grade4','grade5'],cover:'primary',accent:'#486447'},
+ {id:'secondary',name:'Tiếng Anh THCS',subtitle:'Lớp 6–9',ids:['grade6','grade7','grade8','grade9'],cover:'secondary',accent:'#355B49'},
+ {id:'cambridge',name:'Cambridge',subtitle:'Starters · Movers · Flyers',ids:['starters','movers','flyers'],cover:'cambridge',accent:'#396C8B'},
+ {id:'grammarCourses',name:'Khóa học ngữ pháp',subtitle:'Cơ bản · Nâng cao · IELTS',ids:['grammar'],cover:'grammar',accent:'#853C50'}
+];
+const GRAMMAR_TRACKS=[
+ {id:'basic',name:'Khóa học ngữ pháp cơ bản',desc:'Kho ngữ pháp hiện có',symbol:'S + V',accent:'#486447',tint:'#DEEBDB'},
+ {id:'advanced',name:'Khóa học ngữ pháp nâng cao',desc:'Chưa có học liệu',symbol:'B2',accent:'#79513A',tint:'#E8D5BC'},
+ {id:'ielts',name:'Khóa học ngữ pháp cơ bản cho IELTS',desc:'Chưa có học liệu',symbol:'IELTS',accent:'#803E49',tint:'#E6D4D5'}
+];
+let libraryGroup='',grammarTrack='';
+const findLibraryGroup=id=>LIBRARY_GROUPS.find(g=>g.id===id);
+const groupByCourse=id=>LIBRARY_GROUPS.find(g=>g.ids.includes(id));
+const libraryText=s=>String(s||'').normalize('NFC').toLocaleLowerCase('vi');
+function courseMatches(c,q){
+ return !q||libraryText([c.name,c.desc,...modesFor(c).map(m=>modeTitle(c,m.id))].join(' ')).includes(q);
+}
+function classSection(c,displayName=c.name){
+ return '<section class="class-section"><div class="class-section-head"><div class="class-heading"><span class="class-emblem" style="background:'+c.tint+';color:'+c.accent+'">'+esc(c.symbol)+'</span><div><h2>'+esc(displayName)+'</h2><p>'+esc(c.desc)+'</p></div></div><span class="class-count">'+(NM_COUNTS[c.id]?.count||0)+' nội dung</span></div><div class="subject-grid">'+modesFor(c).map(m=>sectionCard(c,m)).join('')+'</div></section>';
+}
+function programCard(g){
+ return '<button type="button" class="program-card" data-library-group="'+g.id+'" style="--group-accent:'+g.accent+'"><div class="program-cover program-cover-'+g.cover+'" aria-hidden="true"></div><div class="program-card-body"><h3>'+esc(g.name)+'</h3><p>'+esc(g.subtitle)+'</p><span class="program-open">Mở thư mục <span aria-hidden="true">→</span></span></div></button>';
+}
+function grammarCard(t){
+ return '<button type="button" class="grammar-track-card" data-grammar-track="'+t.id+'" style="--track-accent:'+t.accent+';--track-tint:'+t.tint+'"><span class="grammar-track-icon" aria-hidden="true">'+esc(t.symbol)+'</span><div><h3>'+esc(t.name)+'</h3><p>'+esc(t.desc)+'</p></div><span class="program-open">'+(t.id==='basic'?'Mở thư mục':'Xem thư mục')+' →</span></button>';
+}
 function courseGroups(){
- const q=query.trim().toLowerCase();
- const found=cats.filter(c=>(selectedCourse==='all'||selectedCourse===c.id)&&(!q||[c.name,c.desc,...modesFor(c).map(m=>modeTitle(c,m.id))].join(' ').toLowerCase().includes(q)));
- return found.length?found.map(c=>'<section class="class-section"><div class="class-section-head"><div class="class-heading"><span class="class-emblem" style="background:'+c.tint+';color:'+c.accent+'">'+esc(c.symbol)+'</span><div><h2>'+esc(c.name)+'</h2><p>'+esc(c.desc)+'</p></div></div><span class="class-count">'+(NM_COUNTS[c.id]?.count||0)+' nội dung</span></div><div class="subject-grid">'+modesFor(c).map(m=>sectionCard(c,m)).join('')+'</div></section>').join(''):'<div class="empty panel">Không tìm thấy nội dung phù hợp.</div>';
+ const q=libraryText(query.trim()),group=findLibraryGroup(libraryGroup);
+ if(!group){
+  const found=LIBRARY_GROUPS.filter(g=>!q||libraryText(g.name+' '+g.subtitle).includes(q)||cats.some(c=>g.ids.includes(c.id)&&courseMatches(c,q))||(g.id==='grammarCourses'&&GRAMMAR_TRACKS.some(t=>libraryText(t.name).includes(q))));
+  return found.length?'<div class="program-grid">'+found.map(programCard).join('')+'</div>':'<div class="empty panel">Không tìm thấy chương trình phù hợp.</div>';
+ }
+ if(group.id==='grammarCourses'){
+  if(!grammarTrack){
+   const found=GRAMMAR_TRACKS.filter(t=>!q||libraryText(t.name+' '+t.desc).includes(q));
+   return found.length?'<div class="grammar-track-grid">'+found.map(grammarCard).join('')+'</div>':'<div class="empty panel">Không tìm thấy khóa học phù hợp.</div>';
+  }
+  const t=GRAMMAR_TRACKS.find(t=>t.id===grammarTrack);
+  if(!t)return '<div class="empty panel">Không tìm thấy khóa học.</div>';
+  if(t.id!=='basic')return '<div class="panel course-empty"><h2>'+esc(t.name)+'</h2><p class="muted">Chưa có học liệu trong khóa học này.</p></div>';
+  const c=cats.find(c=>c.id==='grammar');
+  return !q||courseMatches(c,q)||libraryText(t.name).includes(q)?classSection(c,t.name):'<div class="empty panel">Không tìm thấy nội dung phù hợp.</div>';
+ }
+ const found=cats.filter(c=>group.ids.includes(c.id)&&(selectedCourse==='all'||selectedCourse===c.id)&&courseMatches(c,q));
+ return found.length?found.map(c=>classSection(c)).join(''):'<div class="empty panel">Không tìm thấy nội dung phù hợp.</div>';
 }
 function gradeTabs(){
- return '<div class="class-tabs" aria-label="Chọn lớp">'+[{id:'all',name:'Tất cả'},...cats].map(c=>'<button type="button" class="class-tab '+(selectedCourse===c.id?'active':'')+'" data-select-course="'+c.id+'" aria-pressed="'+(selectedCourse===c.id)+'">'+esc(c.name)+'</button>').join('')+'</div>';
+ const group=findLibraryGroup(libraryGroup);
+ if(!group||group.id==='grammarCourses')return '';
+ return '<div class="class-tabs" aria-label="Chọn lớp">'+[{id:'all',name:'Tất cả'},...group.ids.map(id=>cats.find(c=>c.id===id))].map(c=>'<button type="button" class="class-tab '+(selectedCourse===c.id?'active':'')+'" data-select-course="'+c.id+'" aria-pressed="'+(selectedCourse===c.id)+'">'+esc(c.name)+'</button>').join('')+'</div>';
 }
 function library(){
- app.innerHTML='<section class="welcome-bar"><div><p class="welcome-kicker">NGOCMINH ENGLISH</p><h1>Học tiếng Anh cùng cô Ngọc Minh</h1><p>Chọn lớp và nội dung em muốn luyện tập.</p></div><div class="welcome-info"><strong>Đỗ Thị Ngọc Minh</strong><span>Tiếng Anh lớp 1–9 · Grammar · Cambridge YLE</span></div></section><section class="library-controls">'+gradeTabs()+'<div class="library-searchbar"><div><h2>Thư viện phiếu bài tập</h2><p>Chọn lớp, worksheet luyện tập hoặc bài kiểm tra theo giáo trình.</p></div><label class="search"><span aria-hidden="true">⌕</span><input id="search" aria-label="Tìm phiếu bài tập" placeholder="Tìm lớp, chủ điểm, bài tập..." value="'+esc(query)+'"></label></div></section><div id="courses">'+courseGroups()+'</div>';
- document.querySelector('#search').addEventListener('input',e=>{query=e.target.value;document.querySelector('#courses').innerHTML=courseGroups()});
+ const group=findLibraryGroup(libraryGroup),track=group?.id==='grammarCourses'?GRAMMAR_TRACKS.find(t=>t.id===grammarTrack):null;
+ const title=track?.name||group?.name||'Thư viện chương trình học';
+ const breadcrumb=group?'<nav class="program-breadcrumb" aria-label="Đường dẫn thư viện"><button type="button" class="back" data-library-root>‹ Tất cả chương trình</button><span aria-hidden="true">/</span>'+(track?'<button type="button" class="back" data-library-group="grammarCourses">Khóa học ngữ pháp</button><span aria-hidden="true">/</span><span aria-current="page">'+esc(track.name)+'</span>':'<span aria-current="page">'+esc(group.name)+'</span>')+'</nav>':'';
+ const heading=track?.id==='basic'?'Nội dung khóa học':group?.id==='grammarCourses'&&!track?'Chọn khóa học':group&&group.id!=='grammarCourses'?'Thư viện phiếu bài tập':title;
+ const search=track&&track.id!=='basic'?'':'<label class="search"><span aria-hidden="true">⌕</span><input id="search" aria-label="Tìm phiếu bài tập" placeholder="'+(!group?'Tìm chương trình, lớp...':group.id==='grammarCourses'?'Tìm khóa học, chủ điểm...':'Tìm lớp, chủ điểm, bài tập...')+'" value="'+esc(query)+'"></label>';
+ app.innerHTML='<section class="welcome-bar"><div><p class="welcome-kicker">NGOCMINH ENGLISH</p><h1>Học tiếng Anh cùng cô Ngọc Minh</h1><p>Chọn lớp và nội dung em muốn luyện tập.</p></div><div class="welcome-info"><strong>Đỗ Thị Ngọc Minh</strong><span>Tiếng Anh lớp 1–9 · Grammar · Cambridge YLE</span></div></section>'+breadcrumb+'<section class="library-controls">'+(group&&!track?'<h2 class="program-group-heading">'+esc(group.name)+'</h2>':'')+gradeTabs()+'<div class="library-searchbar"><div><h2>'+esc(heading)+'</h2></div>'+search+'</div></section><div id="courses">'+courseGroups()+'</div>';
+ document.querySelector('#search')?.addEventListener('input',e=>{query=e.target.value;document.querySelector('#courses').innerHTML=courseGroups()});
+}
+function resetLibraryGroup(group='',track=''){
+ libraryGroup=group;grammarTrack=track;selectedCourse='all';query='';
 }
 let courseId='grade1';
 function isUnitTest(w){return !!w?.stations?.[0]?.test}
@@ -2093,6 +2148,33 @@ const deadlineIntroBefore=intro;
 intro=function(){
  deadlineIntroBefore();if(active?.assigned&&!active.preview&&deadlineMs(active)>0){const f=app.querySelector('#begin');if(f)f.insertAdjacentHTML('afterbegin','<div class="notice">Hạn nộp: '+esc(vnDeadline(active))+'</div>');}
 };
+
+/* Keep existing protected-content handler in place. These buttons navigate the
+   library only, never request a curriculum bundle or grant privileges. */
+document.addEventListener('click',e=>{
+ const el=e.target.closest('button');if(!el)return;
+ if(el.hasAttribute('data-library-root')||el.dataset.libraryGroup){
+  e.preventDefault();e.stopImmediatePropagation();
+  const group=el.dataset.libraryGroup||'';
+  if(group&&!findLibraryGroup(group))return;
+  resetLibraryGroup(group);route('library');return;
+ }
+ if(el.dataset.grammarTrack){
+  e.preventDefault();e.stopImmediatePropagation();
+  const id=el.dataset.grammarTrack;
+  if(libraryGroup!=='grammarCourses'||!GRAMMAR_TRACKS.some(t=>t.id===id))return;
+  if(!openAccess('grammar','grammar'))return;
+  resetLibraryGroup('grammarCourses',id);route('library');return;
+ }
+ if(el.dataset.page==='library'&&el.closest('header')){
+  resetLibraryGroup();return;
+ }
+ if(el.dataset.courseMode){
+  const [cat]=el.dataset.courseMode.split('|'),group=groupByCourse(cat);
+  if(group&&libraryGroup!==group.id){resetLibraryGroup(group.id,cat==='grammar'?'basic':'');selectedCourse=cat;}
+ }
+},true);
+document.querySelector('.brand').onclick=e=>{e.preventDefault();resetLibraryGroup();route('library');};
 
 try {
   route(params.has('assignment')?'join':validId(params.get('class'))?'studentLogin':({'#ketqua':'history','#baocao':'report'}[location.hash]||'library'));
