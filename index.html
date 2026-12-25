@@ -1063,7 +1063,7 @@ const isStudent=()=>!!enrollment&&cloud.user?.isAnonymous;
 const canProgram=cat=>isAdmin()||(isStaff()&&cloud.classes.some(c=>c.active&&catForProgram(c.program)===cat))||(isStudent()&&enrollment.cat===cat);
 const isTaskMode=(cat,mode)=>mode==='unit'||mode==='test'||(cat==='grade1'&&mode==='grammar');
 const isTask=w=>isTaskMode(w.cat,w.section||'unit');
-const versionedProgram=cat=>cat==='grade6'||cat==='grade7';
+const versionedProgram=cat=>cat==='grade6'||cat==='grade7'||cat==='grade8';
 const worksheetVersion=w=>Number(w.version||1)===2?2:1;
 const worksheetIsVersioned=w=>versionedProgram(w.cat)&&(w.section||'unit')==='unit';
 let selectedExerciseVersion=null,versionFolderCat='';
@@ -1602,7 +1602,7 @@ function v2Quiz(){
  app.innerHTML='<div class="page-heading"><h1>'+esc(w.title)+'</h1><p>'+esc(w.unit)+' · '+esc(draft.name)+' · '+esc(draft.className)+'</p></div><section class="panel quiz-main v2-quiz">'+
  (s.audio?'<div class="g6-listening"><strong>🎧 Audio gốc bài nghe</strong><audio controls controlsList="nodownload" preload="metadata" src="'+esc(s.audio)+'"></audio></div>':'')+
  (s.context?'<div class="g6-passage"><div>'+v2Format(s.context)+'</div></div>':'')+
- (s.images||[]).map((src,i)=>'<figure class="v2-exercise-image"><img src="'+esc(src)+'" alt="Hình minh họa '+(i+1)+' trong đề">'+(w.cat==='grade7'?'<figcaption>Hình '+(i+1)+'</figcaption>':'')+'</figure>').join('')+
+ (s.images||[]).map((src,i)=>'<figure class="v2-exercise-image"><img src="'+esc(src)+'" alt="Hình minh họa '+(i+1)+' trong đề">'+(['grade7','grade8'].includes(w.cat)?'<figcaption>Hình '+(i+1)+'</figcaption>':'')+'</figure>').join('')+
  '<div class="notice">Điền đủ câu trả lời trước khi nộp. Câu tự luận hoặc đáp án cần xác nhận được chuyển cho giáo viên kiểm tra.</div>'+
  s.questions.map((q,j)=>'<div class="question"><p>'+v2Format(q.q)+(q.manual?' <span class="tag gray">Giáo viên chấm</span>':'')+'</p>'+
  (q.images||[]).map((src,i)=>'<figure class="v2-exercise-image"><img src="'+esc(src)+'" alt="Hình câu '+(j+1)+'"></figure>').join('')+
@@ -1616,7 +1616,7 @@ function v2Quiz(){
  b.onclick=async()=>{
   if(b.disabled||draft.answers[station].some(x=>!x.trim()))return;
   if(w.assigned&&!w.preview&&!integrity?.running)return route('locked');
-  const result={attempt:draft.attempt,wid:w.id,name:draft.name,className:draft.className,title:w.title,score:0,total:numQ(w),date:new Date().toISOString(),minutes:Math.max(1,Math.round((Date.now()-draft.started)/60000)),detail:w.stations.flatMap((st,i)=>st.questions.map((q,j)=>({question:q.q,answer:draft.answers[i][j],expected:q.manual?(w.cat==='grade7'&&q.a?'Đáp án tham khảo: '+(q.accepted||[q.a]).join(' / '):'Giáo viên kiểm tra'):(q.accepted||[q.a]).join(' / '),manual:!!q.manual,correct:v2Eq(q,draft.answers[i][j]),station:i+1})))};
+  const result={attempt:draft.attempt,wid:w.id,name:draft.name,className:draft.className,title:w.title,score:0,total:numQ(w),date:new Date().toISOString(),minutes:Math.max(1,Math.round((Date.now()-draft.started)/60000)),detail:w.stations.flatMap((st,i)=>st.questions.map((q,j)=>({question:q.q,answer:draft.answers[i][j],expected:q.manual?(['grade7','grade8'].includes(w.cat)&&q.a?'Đáp án tham khảo: '+(q.accepted||[q.a]).join(' / '):'Giáo viên kiểm tra'):(q.accepted||[q.a]).join(' / '),manual:!!q.manual,correct:v2Eq(q,draft.answers[i][j]),station:i+1})))};
   result.score=result.detail.filter(q=>q.correct).length;b.disabled=true;app.querySelectorAll('[data-v2-q]').forEach(x=>x.disabled=true);
   try{if(w.preview){lastResult={...result,preview:true};draft=null;route('success')}else if(w.assigned){await submitAssigned(result)}else throw Error('Bài chưa được giáo viên giao.');}
   catch(e){showError(e);if(integrity?.running){app.querySelectorAll('[data-v2-q]').forEach(x=>x.disabled=false);refresh()}}
@@ -1635,7 +1635,7 @@ const v2ExistingWire=wireParentDraft;wireParentDraft=function(root,rs,cid){
  });
 };
 const v2ExistingParent=parentMessage;parentMessage=function(r,s){if(!pendingReview(r))return v2ExistingParent(r,s);return 'NgocMinh English – Kết quả học tập\nHọc sinh: '+studentDisplayName(s.name)+'\nLớp: '+r.className+'\nBài tập: '+r.title+'\nĐã nộp, chờ giáo viên kiểm tra '+pendingReview(r)+' câu.\nChưa có điểm tổng kết.';};
-const v2ImportHashes={'grade6':'276fc3f452db29d3ced80a832d5331c95dd657fdcc9273001b9a3f6b27b390d6','grade7':'3c30b801dc177080e2cef69aa121fb91713487199240744055a8ca4ea54f9301'};
+const v2ImportHashes={'grade6':'276fc3f452db29d3ced80a832d5331c95dd657fdcc9273001b9a3f6b27b390d6','grade7':'3c30b801dc177080e2cef69aa121fb91713487199240744055a8ca4ea54f9301','grade8':'b593ebdce0276727270846a0d75b3288cffe0db625f58cb32aa8b85d808e5658'};
 function v2ImportSection(cat){
  const num=Number(cat.slice(5));
  return '<section class="panel" id="v2Import"><h3>Nhập bộ bài tập Phiên bản 2 – lớp '+num+'</h3><p>Chỉ quản trị viên được nhập gói tài liệu riêng. Không thay đổi Phiên bản 1, từ vựng, ngữ pháp hoặc lớp khác.</p><label class="field">Chọn tệp JSON riêng của Phiên bản 2<input id="v2File" type="file" accept=".json,application/json"></label><button class="btn yellow" id="v2ImportButton" disabled>Đồng bộ Phiên bản 2</button><p id="v2ImportStatus" role="status"></p></section>';
@@ -1672,7 +1672,7 @@ function wireV2Import(cat){
  };
 }
 const oldV2Render=renderVersionTwo;renderVersionTwo=function(c){oldV2Render(c);if(isAdmin()&&versionedProgram(c.id)&&!versionWorksheets(c.id,2).length){app.insertAdjacentHTML('afterbegin',v2ImportSection(c.id));wireV2Import(c.id);}};
-const oldV2Account=account;account=function(){oldV2Account();if(isAdmin()&&PROTECTED_BUILD){app.insertAdjacentHTML('beforeend','<div class="panel"><h3>Cập nhật tài liệu lớp 6 và lớp 7</h3><button class="btn yellow" data-course-mode="grade6|unit">Lớp 6 – Phiên bản 1 / 2</button> <button class="btn yellow" data-course-mode="grade7|unit">Lớp 7 – Phiên bản 1 / 2</button></div>');}};
+const oldV2Account=account;account=function(){oldV2Account();if(isAdmin()&&PROTECTED_BUILD){app.insertAdjacentHTML('beforeend','<div class="panel"><h3>Cập nhật tài liệu lớp 6, lớp 7 và lớp 8</h3><button class="btn yellow" data-course-mode="grade6|unit">Lớp 6 – Phiên bản 1 / 2</button> <button class="btn yellow" data-course-mode="grade7|unit">Lớp 7 – Phiên bản 1 / 2</button> <button class="btn yellow" data-course-mode="grade8|unit">Lớp 8 – Phiên bản 1 / 2</button></div>');}};
 
 const bulkEnsureCatalog=cat=>ensureProgram(cat);
 const bulkSources=(cat,types)=>versionedProgram(cat)?['1','2',...(types.includes('test')?['test']:[])]:types;
