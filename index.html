@@ -2242,10 +2242,18 @@ function validAS2(rows){return Array.isArray(rows)&&rows.length===62&&new Set(ro
 // Import only from admin-chosen local data; never publish answers to GitHub.
 function as2ImportPanel(){
  if(!isAdmin()||!PROTECTED_BUILD)return;
- app.insertAdjacentHTML('beforeend','<section class="panel"><h3>Nhập Academy Stars 2 – Lớp 3</h3><p>Gói riêng quản trị: 50 worksheets + 12 tests. Nhập một lần vào thư viện bảo vệ, không thay đổi lớp khác.</p><label class="field">Tệp JSON riêng<input id="as2File" type="file" accept=".json,application/json"></label><button class="btn yellow" id="as2Import" disabled>Đồng bộ Academy Stars 2</button><p id="as2ImportStatus" role="status"></p></section>');
- const file=app.querySelector('#as2File'),btn=app.querySelector('#as2Import'),status=app.querySelector('#as2ImportStatus');file.onchange=()=>{btn.disabled=!file.files?.[0];status.textContent=file.files?.[0]?'Sẵn sàng đồng bộ.':''};
- btn.onclick=async()=>{if(!isAdmin()||!file.files?.[0])return;btn.disabled=file.disabled=true;try{
-  const buf=await file.files[0].arrayBuffer();if(await as2Digest(buf)!==AS2_HASH)throw Error('Không đúng gói đã kiểm tra.');
+ app.insertAdjacentHTML('beforeend','<section class="panel"><h3>Nhập Academy Stars 2 – Lớp 3</h3><p>50 worksheets + 12 tests. Đồng bộ một lần bộ bài đã đăng trên HALI vào thư viện bảo vệ của lớp 3. Không thay đổi lớp khác và không cần tải file.</p><button class="btn yellow" id="as2Import">Đồng bộ Academy Stars 2</button><details><summary>Hoặc nhập từ tệp JSON</summary><label class="field">Tệp JSON riêng<input id="as2File" type="file" accept=".json,application/json"></label></details><p id="as2ImportStatus" role="status"></p></section>');
+ const file=app.querySelector('#as2File'),btn=app.querySelector('#as2Import'),status=app.querySelector('#as2ImportStatus');file.onchange=()=>{status.textContent=file.files?.[0]?'Sẵn sàng đồng bộ từ tệp.':''};
+ btn.onclick=async()=>{if(!isAdmin())return;btn.disabled=file.disabled=true;try{
+  let buf;if(file.files?.[0]){buf=await file.files[0].arrayBuffer()}else{
+    // Read the existing public HALI edition; never execute remote JavaScript or send private data across sites.
+    status.textContent='Đang lấy bộ Academy Stars 2 đã đăng trên HALI…';
+    const sources=['https://raw.githubusercontent.com/halilanguagecenter-gif/halilanguagecenter-gif.github.io/c391147318628648a9f47aae1a70813fb2cec42f/academy-stars-2.js','https://halilanguagecenter-gif.github.io/academy-stars-2.js'];
+    for(const url of sources){try{const resp=await fetch(url,{credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store'});if(!resp.ok)continue;const text=(await resp.text()).trim();if(!text.startsWith('window.AS2_WORKSHEETS=')||!text.endsWith(';'))continue;
+      const body=text.slice('window.AS2_WORKSHEETS='.length,-1).replace(/"cat":"(?:starters|movers)"/g,'"cat":"grade3"').replace(/"section":"sounds"/g,'"section":"test"');const raw='{'+'"worksheets":'+body+'}';const rows=JSON.parse(raw).worksheets;if(!validAS2(rows))continue;const candidate=new TextEncoder().encode(raw);if(await as2Digest(candidate.buffer)!==AS2_HASH)continue;buf=candidate.buffer;break;
+    }catch(_){/* Try the existing public mirror, but accept only the reviewed exact hash. */}}
+    if(!buf)throw Error('Không tải được đúng bộ 62 bài đã kiểm tra từ HALI. Vui lòng thử lại sau.');
+  }if(await as2Digest(buf)!==AS2_HASH)throw Error('Không đúng gói đã kiểm tra.');
   const raw=new TextDecoder().decode(buf),data=JSON.parse(raw);if(!validAS2(data.worksheets))throw Error('Dữ liệu không hợp lệ.');
   const dest=api.collection(db,'curriculum','grade3','tasks'),before=await api.getDocsFromServer(dest);
   if(!before.docs.some(d=>/^\d+$/.test(d.id)))throw Error('Không thấy dữ liệu gốc lớp 3; dừng để bảo vệ dữ liệu.');
