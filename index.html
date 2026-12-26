@@ -1457,27 +1457,46 @@ openAssigned=async function(cid,aid,preview=false){
 intro=function(){
  introOriginal();
  if(!active||!document.querySelector('#begin'))return;
- const w=active,form=document.querySelector('#begin'),nameField=form.querySelector('[name=name]'),classField=form.querySelector('[name=className]');
- if(w.assigned&&!w.preview){
-  if(!isStudent()||enrollment.classId!==w.cid){route('studentLogin');return;}
-  classField.readOnly=false;classField.value='';classField.placeholder='Nhập đầy đủ tên lớp: '+enrollment.className;nameField.placeholder='Nhập đầy đủ họ và tên như đã đăng ký';
+ const w=active,form=document.querySelector('#begin'),nameField=form.querySelector('[name=name]'),classField=form.querySelector('[name=className]'),btn=form.querySelector('button[type=submit]');
+ const registered=w.assigned&&!w.preview;
+ const profile=registered&&isStudent()?{cid:enrollment.classId,sid:enrollment.studentId,uid:auth.currentUser?.uid}:null;
+ const sameProfile=()=>!!profile&&isStudent()&&profile.cid===w.cid&&enrollment.classId===profile.cid&&enrollment.studentId===profile.sid&&auth.currentUser?.uid===profile.uid;
+ if(registered){
+  if(!sameProfile()){route('studentLogin');return;}
+  // Use the verified enrollment, not a pupil's manually retyped spelling.
+  nameField.readOnly=true;nameField.value=studentDisplayName(enrollment.name);
+  classField.readOnly=true;classField.value=enrollment.className;
   form.insertAdjacentHTML('afterbegin','<div class="notice integrity-notice"><strong>Quy định bài làm</strong><p>Không sao chép, dán nội dung, chuyển tab, đóng trang hoặc rời ứng dụng. Khi phát hiện rời bài, hệ thống sẽ khóa ngay và ghi nhận để giáo viên xem xét. Không tải lại trang khi làm bài.</p></div>');
+  form.querySelector('.form-grid').insertAdjacentHTML('afterend','<p class="muted mini">Họ tên và lớp được điền tự động từ hồ sơ đã xác thực. Nếu thông tin không đúng, hãy trở về và chọn đúng hồ sơ hoặc liên hệ giáo viên.</p>');
  }
  form.onsubmit=async e=>{
-  e.preventDefault();const d=new FormData(form),name=String(d.get('name')||'').trim(),className=String(d.get('className')||'').trim(),btn=form.querySelector('button[type=submit]');
-  if(!name||!className)return toast('Vui lòng nhập đầy đủ họ và tên, tên lớp.');
-  if(w.assigned&&!w.preview){
-   if(!await verifyMember(true))return route('studentLogin');
-   if(studentNameKey(name)!==studentNameKey(enrollment.name)||normalizedName(className)!==normalizedName(enrollment.className))return toast('Họ tên hoặc tên lớp không khớp hồ sơ giáo viên đã đăng ký.');
+  e.preventDefault();
+  if(btn.disabled||active!==w||current!=='intro')return;
+  let name=String(nameField.value||'').trim(),className=String(classField.value||'').trim();
+  if(registered){
    btn.disabled=true;
+   const oldLabel=btn.textContent;btn.textContent='Đang xác minh hồ sơ…';
    try{
-    const ref=attRef(w.cid,w.id,enrollment.studentId),body={name:enrollment.name,className:enrollment.className,title:w.title,status:'inProgress',ownerUid:auth.currentUser.uid,beganAt:api.serverTimestamp(),reason:'',flaggedAt:null};
-    await api.runTransaction(db,async tx=>{const assigned=await tx.get(assignmentRef(w.cid,w.id));if(!assigned.exists()||!assigned.data().active)throw Error('Bài đã thu hồi');const a=await tx.get(ref);if(a.exists()&&a.data().status!=='ready')throw Error('Bài đang khóa hoặc đã bắt đầu.');tx.set(ref,body);});
-    integrity={cid:w.cid,aid:w.id,sid:enrollment.studentId,running:true,reason:''};
-   }catch(e){console.error(e);btn.disabled=false;toast('Không thể bắt đầu. Bài có thể đã khóa hoặc đã nộp.');return;}
-  }
-  const registered=w.assigned&&!w.preview;
-  draft={attempt:[w.id,name.toLowerCase(),className.toLowerCase()].join('|'),name:registered?enrollment.name:name,className:registered?enrollment.className:className,wid:w.id,answers:w.stations.map(s=>s.questions.map(()=>'')),checked:w.stations.map(()=>false),started:Date.now()};
+    if(!await verifyMember(true)){if(active===w&&current==='intro')route('studentLogin');return;}
+    if(active!==w||current!=='intro'||!form.isConnected)return;
+    if(!sameProfile()){toast('Hồ sơ hoặc lớp đã thay đổi. Hãy mở bài lại từ lớp của em.');route('myAssignments');return;}
+    name=enrollment.name;className=enrollment.className;
+    nameField.value=studentDisplayName(name);classField.value=className;
+    if(!name||!className)throw Error('Hồ sơ chưa đầy đủ.');
+    if(deadlineExpired(w)){closeExpiredTask();return;}
+    const ref=attRef(w.cid,w.id,profile.sid),body={name,className,title:w.title,status:'inProgress',ownerUid:profile.uid,beganAt:api.serverTimestamp(),reason:'',flaggedAt:null};
+    await api.runTransaction(db,async tx=>{
+     const assigned=await tx.get(assignmentRef(w.cid,w.id));if(!assigned.exists()||!assigned.data().active)throw Error('Bài đã thu hồi');
+     const a=await tx.get(ref);if(a.exists()&&a.data().status!=='ready')throw Error('Bài đang khóa hoặc đã bắt đầu.');
+     if(!sameProfile())throw Error('Hồ sơ đã thay đổi.');
+     tx.set(ref,body);
+    });
+    if(active!==w||current!=='intro'||!sameProfile())return;
+    integrity={cid:w.cid,aid:w.id,sid:profile.sid,running:true,reason:''};
+   }catch(e){console.error(e);if(active===w&&current==='intro')toast('Không thể bắt đầu. Kiểm tra kết nối, hạn nộp hoặc trạng thái khóa bài.');return;}
+   finally{if(form.isConnected){btn.disabled=false;btn.textContent=oldLabel;}}
+  }else if(!name||!className)return toast('Vui lòng nhập đầy đủ họ và tên, tên lớp.');
+  draft={attempt:[w.id,name.toLowerCase(),className.toLowerCase()].join('|'),name,className,wid:w.id,answers:w.stations.map(s=>s.questions.map(()=>'')),checked:w.stations.map(()=>false),started:Date.now()};
   station=0;route('quiz');
  };
 };
