@@ -1191,6 +1191,7 @@ function renderVersionCategory(c){
  if(heading){const h=heading.querySelector('h1');if(h)h.textContent=c.name+' · Phiên bản 1';heading.insertAdjacentHTML('beforebegin','<button type="button" class="back" data-version-folders>‹ Hai phiên bản</button>');}
 }
 function assignmentSource(w){if(w.cat==='grade9'&&w.section==='topicworksheet')return 'g9topics';
+ if(asBook(w)==='as3')return isUnitTest(w)?'as3test':'as3worksheet';
  if(newPrimaryUnitFolders(w.cat)&&newPrimaryPart(w))return newPrimaryPart(w)==='test'?'test':'unit';
  if(asBook(w)==='as2')return isUnitTest(w)?'as2test':'as2worksheet';
  if(asBook(w)==='as1')return isUnitTest(w)?'as1test':'as1worksheet';
@@ -1206,7 +1207,7 @@ function sourceFilter(rows,source='all',unit='all',query=''){
  const q=String(query||'').normalize('NFC').trim().toLocaleLowerCase('vi');
  return rows.filter(w=>(source==='all'||assignmentSource(w)===source)&&(unit==='all'||unitLabel(w)===unit)&&(!q||String(w.title+' '+(w.unit||'')).normalize('NFC').toLocaleLowerCase('vi').includes(q)));
 }
-function assignmentSourceLabel(source){return {g9topics:'25 chuyên đề ngữ pháp',as2test:'Academy Stars 2 · Test',as2worksheet:'Academy Stars 2 · Worksheet',as1test:'Academy Stars 1 · Test',as1worksheet:'Academy Stars 1 · Worksheet','1':'Phiên bản 1','2':'Phiên bản 2',test:'Test / Bài kiểm tra',unit:'Bài tập theo Unit'}[source]||'Bài tập';}
+function assignmentSourceLabel(source){return {as3test:'Academy Stars 3 · Test',as3worksheet:'Academy Stars 3 · Worksheet',g9topics:'25 chuyên đề ngữ pháp',as2test:'Academy Stars 2 · Test',as2worksheet:'Academy Stars 2 · Worksheet',as1test:'Academy Stars 1 · Test',as1worksheet:'Academy Stars 1 · Worksheet','1':'Phiên bản 1','2':'Phiên bản 2',test:'Test / Bài kiểm tra',unit:'Bài tập theo Unit'}[source]||'Bài tập';}
 function attachArt(w){
  if(w._art)return w;
  const a={};
@@ -1367,10 +1368,10 @@ document.addEventListener('click',e=>{
 },true);
 async function readBundle(cat,kind){
  const snap=await api.getDocsFromServer(api.collection(db,'curriculum',cat,kind));if(snap.empty)throw Error('Thư viện chưa được đồng bộ');
- const legacy=[],v2=[],as2=[],topicRows=new Map();
- for(const d of snap.docs){const row=d.data();const g9m=cat==='grade9'&&d.id.match(/^g9topic-(\d{2})-\d+$/);if(g9m){const n=Number(g9m[1]);if(n>=1&&n<=25){if(!topicRows.has(n))topicRows.set(n,[]);topicRows.get(n).push(row)}continue;}if(kind==='tasks'&&/^as2-\d+$/.test(d.id))as2.push(row);else if(kind==='tasks'&&/^v2-\d+$/.test(d.id))v2.push(row);else legacy.push(row);}
+ const legacy=[],v2=[],as2=[],as3=[],topicRows=new Map();
+ for(const d of snap.docs){const row=d.data();const g9m=cat==='grade9'&&d.id.match(/^g9topic-(\d{2})-\d+$/);if(g9m){const n=Number(g9m[1]);if(n>=1&&n<=25){if(!topicRows.has(n))topicRows.set(n,[]);topicRows.get(n).push(row)}continue;}if(kind==='tasks'&&/^as3-\d+$/.test(d.id))as3.push(row);else if(kind==='tasks'&&/^as2-\d+$/.test(d.id))as2.push(row);else if(kind==='tasks'&&/^v2-\d+$/.test(d.id))v2.push(row);else legacy.push(row);}
  const parse=rows=>JSON.parse(rows.sort((a,b)=>a.index-b.index).map(x=>x.payload).join(''));
- const data=parse(legacy);if(!data||!Array.isArray(data.worksheets))throw Error('Dữ liệu lỗi');
+ const data=legacy.length?parse(legacy):{worksheets:[]};if(!data||!Array.isArray(data.worksheets))throw Error('Dữ liệu lỗi');
  if(cat==='grade9'){for(const [n,rows] of topicRows){try{const p=parse(rows);if(p.topic!==n)continue;if(kind==='learning'&&Array.isArray(p.theory)){G9_TOPIC_LEARNING.set(n,p.theory);G9_TOPIC_PRACTICE.set(n,Array.isArray(p.practice)?p.practice.filter(w=>w.cat==='grade9'&&w.g9Topic===n&&w.section==='topicworksheet'):[]);G9_TOPIC_REVIEW.set(n,Array.isArray(p.review)?p.review:[]);}if(kind==='tasks'&&Array.isArray(p.worksheets)){const add=p.worksheets.filter(w=>w.cat==='grade9'&&w.section==='topicworksheet'&&w.g9Topic===n&&w.id.startsWith('g9topic-')&&Array.isArray(w.stations));worksheets=worksheets.filter(w=>!add.some(x=>x.id===w.id)).concat(add);G9_TOPIC_REVIEW.set(n,Array.isArray(p.review)?p.review:[])}}catch(e){console.error('Chuyên đề '+n,e)}}}
  const scoped=data.worksheets.filter(w=>w.cat===cat);
  worksheets=worksheets.filter(w=>!scoped.some(x=>x.id===w.id)).concat(scoped);
@@ -1383,6 +1384,13 @@ async function readBundle(cat,kind){
   }
  }
 
+ if(cat==='grade4'&&kind==='tasks'&&as3.length){
+  const raw=as3.sort((a,b)=>a.index-b.index).map(x=>x.payload).join('');
+  if(await as2Digest(new TextEncoder().encode(raw))===AS3_HASH){
+   const add=JSON.parse(raw).worksheets;
+   if(validAS3(add))worksheets=worksheets.filter(w=>!add.some(x=>x.id===w.id)).concat(add);
+  }else console.warn('Academy Stars 3 chưa đủ dữ liệu.');
+ }
  if(v2.length){
   const joinedV2=v2.sort((a,b)=>a.index-b.index).map(x=>x.payload).join('');
   if(versionedProgram(cat)){
@@ -2208,6 +2216,7 @@ const AS2_MODE={id:'as2',label:'Academy Stars 2',hint:'Worksheet và Test theo t
 const AS1_MODE={id:'as1',label:'Academy Stars 1',hint:'Worksheet và Test theo từng Unit',tint:'#dbe8ff',accent:'#214780'};
 function asBook(w){
  if(!w||w.flash||w.grade2Book||!Array.isArray(w.stations)||!w.stations.length)return '';
+ if(w.book==='Academy Stars 3'||/^as3-/.test(w.id||''))return 'as3';
  if(w.book==='Academy Stars 2'||/^as2-/.test(w.id||''))return 'as2';
  if(['grade2','starters'].includes(w.cat)&&(w.book==='Academy Stars 1'||/^as1-ws-/.test(w.id||'')||/^starters-test-/.test(w.id||'')||(/^as1-/.test(w.id||'')&&isWorkbook(w))))return 'as1';
  return '';
@@ -2223,7 +2232,7 @@ function asUnitRank(u){const n=u.match(/^Unit (\d+)$/);if(n)return Number(n[1])*
 function asUnitSort(a,b){return asUnitRank(a)-asUnitRank(b)||bulkUnitSort(a,b)}
 function asLessonOrder(w){const t=String(w.title||'').toLowerCase();if(/vocabulary\s*1|vocab\s*1/.test(t))return 1;if(/vocabulary\s*2|vocab\s*2/.test(t))return 2;if(/grammar\s*1/.test(t))return 3;if(/grammar\s*2/.test(t))return 4;if(/sounds?\s*(and|&)?\s*letters?/.test(t)||w.worksheetKind==='sounds'||w.section==='sounds')return 5;return 6}
 function asLessonName(w){
- const t=String(w.title||'').replace(/^Academy Stars [12]\s*·\s*/i,'');
+ const t=String(w.title||'').replace(/^Academy Stars [123]\s*·\s*/i,'');
  if(isUnitTest(w))return asUnitLabel(w)==='Mid-year'?'Mid-year Test':asUnitLabel(w)==='End-of-year'?'End-of-year Test':'Test '+asUnitLabel(w);
  return t.replace(/^Unit\s*\d+\s*[–—-]\s*/i,'').replace(/^Sounds and letters$/i,'Sounds and Letters');
 }
@@ -2276,7 +2285,7 @@ function newPrimaryCatalog(c,part='worksheet',unit=''){
  app.querySelectorAll('[data-primary-unit]').forEach(b=>b.onclick=()=>newPrimaryCatalog(c,part,b.dataset.primaryUnit));if(unit)asWireAssignment(c,list);
 }
 function asSectionCatalog(c,part='worksheet'){
- if(newPrimaryUnitFolders(c.id))return newPrimaryCatalog(c,part);
+ if(c.id==='grade4')return asBookCatalog(c,'as3',part);if(newPrimaryUnitFolders(c.id))return newPrimaryCatalog(c,part);
  const books=c.id==='starters'?['as1','as2']:c.id==='movers'||c.id==='grade3'?['as2']:['as1'];
  // Personal grade 2 and grade 3 each have a single main book; go straight to their Unit folders.
  if(['grade2','grade3'].includes(c.id))return asBookCatalog(c,books[0],part);
@@ -2291,9 +2300,9 @@ function asSectionCatalog(c,part='worksheet'){
 }
 function asBookCatalog(c,book,part='worksheet',unit=''){
  part=part||'worksheet';
- const rows=asBookItems(c.id,book),label=book==='as2'?'Academy Stars 2':'Academy Stars 1',items=rows.filter(w=>part==='test'?isUnitTest(w):!isUnitTest(w));
+ const rows=asBookItems(c.id,book),label=book==='as3'?'Academy Stars 3':book==='as2'?'Academy Stars 2':'Academy Stars 1',items=rows.filter(w=>part==='test'?isUnitTest(w):!isUnitTest(w));
  const range=book==='as2'&&c.id==='starters'?'Unit 1–5':book==='as2'&&c.id==='movers'?'Unit 6–10':'Unit 1–10';
- const personal=['grade2','grade3'].includes(c.id),main=part==='test'?'Unit Tests':'Worksheet theo từng Unit',base=asHeading(c,personal?main:label,c.name+' · '+(personal?label+' · ':'')+range,part==='test'?'test':'unit');
+ const personal=['grade2','grade3','grade4'].includes(c.id),main=part==='test'?'Unit Tests':'Worksheet theo từng Unit',base=asHeading(c,personal?main:label,c.name+' · '+(personal?label+' · ':'')+range,part==='test'?'test':'unit');
  const groups=asGroups(items),list=groups.find(([u])=>u===unit)?.[1]||[],extras=personal?asSectionRows(c.id,part).filter(w=>!asBook(w)):[];
  const bread='<nav class="as-breadcrumb" aria-label="Đường dẫn bộ sách">'+(!personal?'<button type="button" data-as-main>'+esc(main)+'</button><span>›</span>':'')+(unit?'<button type="button" data-as-book-root>'+esc(label)+'</button><span>›</span><strong>'+esc(unit)+'</strong>':'<strong>'+esc(label)+'</strong>')+'</nav>';
  app.innerHTML=base+bread+(unit?'<div class="section-head"><h2>'+esc(unit)+'</h2><span class="muted">'+list.length+' bài</span></div>'+asAssignmentList(c,list):(!items.length?'<div class="panel empty">Chưa có dữ liệu '+esc(label)+' trong mục này.</div>':'<div class="section-head"><h2>'+esc(main)+'</h2><span class="muted">'+items.length+' bài</span></div><div class="as-folder-grid">'+groups.map(([u,ls])=>asFolderCard('data-as-unit',u,u,ls.length+' '+(part==='test'?'bài Test':'worksheet'),part)).join('')+'</div>')+(extras.length?'<div class="as-folder-grid">'+asFolderCard('data-as-extra','extra',part==='test'?'Test bổ sung':'Worksheet bổ sung',extras.length+' bài · tài liệu riêng',part)+'</div>':''));
@@ -2326,7 +2335,7 @@ function as2Quiz(){
    const val=draft.answers[i][j]||'',one=q.as2Tick.kind==='tf',marked=one?!!val:q.o[k]===val;
    return '<button type="button" class="as2-mark '+(one?'as2-toggle':'')+'" data-as2-mark="'+i+'-'+j+'-'+k+'" style="left:'+p[0]+'%;top:'+p[1]+'%" aria-label="'+esc(q.q+(one?' · đổi lựa chọn':' · '+q.o[k]))+'" aria-pressed="'+marked+'" '+(draft.checked[i]?'disabled':'')+'>'+(marked?(one?esc(val):'✓'):'')+'</button>';
   }).join(''):'').join('')).join('');
-  return '<section class="panel as2-page"><div class="as2-layout"><div class="as2-sheet"><img src="'+esc(img)+'" alt="Đề gốc Academy Stars 2 · Trang '+(page+1)+'">'+marks+'</div><div class="as2-response">'+indices.map(i=>group(w.stations[i],i)).join('')+'</div></div></section>';
+  return '<section class="panel as2-page"><div class="as2-layout"><div class="as2-sheet"><img src="'+esc(img)+'" alt="Đề gốc '+esc(w.book||'Academy Stars 2')+' · Trang '+(page+1)+'">'+marks+'</div><div class="as2-response">'+indices.map(i=>group(w.stations[i],i)).join('')+'</div></div></section>';
  };
  const pages=test?[...new Set(w.stations.map(s=>s.page))].map(p=>page(p,w.stations.map((s,i)=>s.page===p?i:-1).filter(i=>i>=0))).join(''):page(w.stations[station].page,[station]);
  app.innerHTML='<button class="back" data-page="library">‹ Thư viện</button><div class="page-heading"><h1>'+esc(w.title)+'</h1><p>'+esc(draft.name)+' · '+esc(draft.className)+'</p></div><div class="notice">'+(test?'Làm toàn bộ bài trước khi nộp. Chỉ chấm điểm và hiển thị đáp án sau khi nộp.':'Kiểm tra từng Activity để biết đúng/sai và đáp án, sau đó nộp bài khi hoàn thành.')+' Câu ví dụ không tính điểm.</div>'+(!test?'<div class="panel wb-progress"><strong>'+done+'/'+w.stations.length+' Activities đã hoàn thành</strong><div class="wb-nav">'+w.stations.map((s,i)=>'<button class="station-button '+(draft.checked[i]?'done ':'')+(station===i?'active':'')+'" data-station="'+i+'">'+(draft.checked[i]?'✓ ':'')+esc(s.name)+'</button>').join('')+'</div></div>':'')+pages+'<div class="panel test-submit"><p id="as2Progress" role="status"></p>'+(!test&&!draft.checked[station]?'<button class="btn yellow" id="as2Check" disabled>'+(w.stations[station].questions.length?'Kiểm tra đáp án':'Đánh dấu đã thực hành')+'</button>':'')+((test||all)?'<button class="btn green" id="submit" disabled>'+(test?'Nộp bài Test':'Nộp bài cho giáo viên')+'</button>':'')+'</div>';
@@ -2909,5 +2918,28 @@ function wireG9Import(){
   window.addEventListener('beforeprint',sync);
   sync();
 })();
+
+// Academy Stars 3 — protected Level 4 curriculum, admin-only private import.
+const AS3_HASH='79631e3d78013189986acd7c5e65f7a1481be6001545462457bcbf8bd5251062';
+function validAS3(rows){return Array.isArray(rows)&&rows.length===62&&new Set(rows.map(w=>w.id)).size===62&&rows.filter(isUnitTest).length===12&&rows.every(w=>w.cat==='grade4'&&/^as3-/.test(w.id)&&w.book==='Academy Stars 3'&&w.stations?.[0]?.as3&&numQ(w)>0&&new TextEncoder().encode(JSON.stringify(w)).length<650000);}
+function as3ImportPanel(){
+ if(!isAdmin()||!PROTECTED_BUILD||app.querySelector('#as3File'))return;
+ app.insertAdjacentHTML('beforeend','<section class="panel"><h3>Đồng bộ Academy Stars 3 – Lớp 4</h3><p>50 worksheet và 12 bài Test. Chọn gói JSON riêng dành cho quản trị viên. Không thay đổi tài liệu cũ.</p><label class="field">Tệp dữ liệu riêng<input id="as3File" type="file" accept=".json,application/json"></label><button class="btn yellow" id="as3Import" disabled>Đồng bộ Academy Stars 3</button><p id="as3Status" role="status"></p></section>');
+ const f=app.querySelector('#as3File'),b=app.querySelector('#as3Import'),status=app.querySelector('#as3Status');f.onchange=()=>{b.disabled=!f.files?.[0];status.textContent=f.files?.[0]?'Sẵn sàng đồng bộ.':'';};
+ b.onclick=async()=>{if(!isAdmin()||!f.files?.[0])return;b.disabled=f.disabled=true;try{
+ const buf=await f.files[0].arrayBuffer();if(await as2Digest(buf)!==AS3_HASH)throw Error('Không đúng gói Academy Stars 3 đã kiểm tra.');
+ const raw=new TextDecoder().decode(buf),rows=JSON.parse(raw).worksheets;if(!validAS3(rows))throw Error('Gói dữ liệu không hợp lệ.');
+ const dest=api.collection(db,'curriculum','grade4','tasks'),before=await api.getDocsFromServer(dest),chunks=[];
+ for(let i=0;i<raw.length;){let end=Math.min(i+100000,raw.length);if(end<raw.length&&/[\uD800-\uDBFF]/.test(raw[end-1]))end--;chunks.push(raw.slice(i,end));i=end;}
+ const existing=new Set();for(const d of before.docs.filter(d=>/^as3-\d+$/.test(d.id))){const n=Number(d.id.slice(4)),r=d.data();if(r.index!==n||r.payload!==chunks[n])throw Error('Có dữ liệu Academy Stars 3 khác; không ghi đè.');existing.add(n);}
+ let count=existing.size;for(let i=0;i<chunks.length;i+=10){if(!isAdmin())throw Error('Không còn quyền quản trị');const batch=api.writeBatch(db);let added=0;for(let j=i;j<Math.min(i+10,chunks.length);j++)if(!existing.has(j)){batch.set(api.doc(db,'curriculum','grade4','tasks','as3-'+String(j).padStart(4,'0')),{payload:chunks[j],index:j});added++;}if(added)await batch.commit();count+=added;status.textContent='Đã lưu '+count+'/'+chunks.length+' phần…';}
+ const after=await api.getDocsFromServer(dest),verified=after.docs.filter(d=>/^as3-\d+$/.test(d.id)).map(d=>d.data()).sort((a,b)=>a.index-b.index).map(r=>r.payload).join('');
+ if(await as2Digest(new TextEncoder().encode(verified))!==AS3_HASH)throw Error('Chưa đủ dữ liệu, hãy đồng bộ lại.');
+ worksheets=worksheets.filter(w=>!rows.some(x=>x.id===w.id)).concat(rows);loadedPrograms.delete('grade4');status.textContent='Đã đồng bộ và kiểm tra đủ 62 bài Academy Stars 3. Mở lớp 4 để xem.';toast('Đã đồng bộ Academy Stars 3.');
+ }catch(e){console.error(e);status.textContent='Chưa đồng bộ: '+(e.message||'Vui lòng thử lại');b.disabled=f.disabled=false;}};
+}
+const as3CatalogBase=asBookCatalog;
+asBookCatalog=function(c,book,part='',unit=''){as3CatalogBase(c,book,part,unit);if(c.id==='grade4'&&book==='as3'&&!asBookItems(c.id,'as3').length)as3ImportPanel();};
+const as3AccountBase=account;account=function(){as3AccountBase();if(isAdmin()&&PROTECTED_BUILD)as3ImportPanel();};
 </script>
 </body></html>
