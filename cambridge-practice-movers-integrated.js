@@ -12,7 +12,7 @@ const BOOKS=[['mini-trainer','Mini Trainer Starters Test',1],['oxford','Oxford S
 const MOVERS_BOOKS=[['movers-mini-trainer','Mini Trainer Movers Test',0],['movers-success','Mover Success Test',0],['movers-collins','Mover Test Collins',0],['movers-1','Mover Test Vol 1',0],['movers-2','Mover Test Vol 2',0],['movers-3','Mover Test Vol 3',0],['movers-4','Mover Test Vol 4',0],['movers-oxford','Oxford Movers Test',0],['movers-practice','Practice Test Movers',0],['movers-skill-builder-1','Skill Builder Movers 1',0],['movers-skill-builder-2','Skill Builder Movers 2',0]];
 const FLYERS_BOOKS=[["flyers-collins","Flyer Collin tests",0],["flyers-success","Flyer test succeed",0],["flyers-1","Flyers test vol 1",0],["flyers-2","Flyers test vol 2",0],["flyers-3","Flyers test vol 3",0],["flyers-4","Flyers test vol 4",0],["flyers-mini-trainer","Mini trainer test",0],["flyers-oxford","Oxford flyer test",0],["flyers-practice","Practice test flyers",0],["flyers-skill-builder-1","skill builder flyer test 1",0],["flyers-skill-builder-2","skill builder flyer test 2",0]];
 const booksFor=id=>id==='starters'?BOOKS:id==='movers'?MOVERS_BOOKS:id==='flyers'?FLYERS_BOOKS:[];
-const additional=id=>window.StartersBooksConfig?.[id]||window.MoversBooksConfig?.[id];
+const additional=id=>window.StartersBooksConfig?.[id]||window.MoversBooksConfig?.[id]||window.FlyersBooksConfig?.[id];
 const bookInfo=id=>[...BOOKS,...MOVERS_BOOKS,...FLYERS_BOOKS].find(b=>b[0]===id);
 const bookAt=(id,b)=>booksFor(id).some(x=>x[0]===b);
 const countBook=b=>additional(b[0])?Object.keys(additional(b[0]).tests).length:b[2];
@@ -77,7 +77,7 @@ function rowsForView(){
  if(view.part==='test'&&!canTests(c.id))return '<div class="panel"><p>🔒 Bài test chỉ mở khi giáo viên giao.</p><button type="button" class="btn yellow" data-page="'+(hali?'classInbox':'myAssignments')+'">Bài tập được giao</button></div>';
  const q=textKey(query.trim());
  const filtered=rows.filter(w=>matches(q,w.title+' '+w.unit));
- const ox=view.book==='oxford'&&window.OxfordStartersLive;const extra=window.StartersBooksLive?.[view.book]||window.MoversBooksLive?.[view.book];const manual=view.part==='test'?(ox?ox.manualRows(Number(view.test)):extra?extra.manualRows(Number(view.test)):miniView()&&window.MiniTrainerLive?window.MiniTrainerLive.manualRows():[]):[];
+ const ox=view.book==='oxford'&&window.OxfordStartersLive;const extra=window.StartersBooksLive?.[view.book]||window.MoversBooksLive?.[view.book]||window.FlyersBooksLive?.[view.book];const manual=view.part==='test'?(ox?ox.manualRows(Number(view.test)):extra?extra.manualRows(Number(view.test)):miniView()&&window.MiniTrainerLive?window.MiniTrainerLive.manualRows():[]):[];
  if(!filtered.length&&!manual.length)return (window.MiniTrainerLive?empty(rows.length?'Không tìm thấy nội dung phù hợp.':'Chưa có học liệu. Nội dung sẽ được bổ sung sau.'):miniPanel()||empty('Chưa có học liệu.'));
  if(view.part==='test'){
   const forms=filtered.length?asAssignmentList(c,filtered).replace('Chọn cả Unit','Chọn tất cả bài trong Test'):'';
@@ -119,12 +119,12 @@ function practiceGroups(){
 function wire(){
  wireMini();
  app.querySelectorAll('[data-mini-manual]').forEach(b=>b.onclick=()=>{
-  const v={...view},generic=window.StartersBooksLive?.[v.book]||window.MoversBooksLive?.[v.book],back=()=>show(v.level+'|'+v.book+'|'+v.test+'|test',true);
+  const v={...view},generic=window.StartersBooksLive?.[v.book]||window.MoversBooksLive?.[v.book]||window.FlyersBooksLive?.[v.book],back=()=>show(v.level+'|'+v.book+'|'+v.test+'|test',true);
   if(v.book==='oxford')return window.OxfordStartersLive.manual(Number(v.test),b.dataset.miniManual,back);
   if(generic)return generic.manual(Number(v.test),b.dataset.miniManual,back);
   if(miniView())return window.MiniTrainerLive.manual(b.dataset.miniManual,back);
  });
- if(currentRoot()&&view.part==='test'&&canTests(view.level)){const c=level(view.level),rows=byTest(tasks(c.id),view.test);if(c)asWireAssignment(c,rows);if(view.level==='movers'){const training=new Set(rows.filter(w=>String(w.unit||'').endsWith(' · Training')).map(w=>w.id));const all=[...app.querySelectorAll('[data-as-pick]')];const exam=all.find(x=>!training.has(x.value)),first=all.find(x=>training.has(x.value));if(first&&exam){for(const [input,name] of [[exam,'Exam Practice'],[first,'Training']]){const art=input.closest('.as-lesson-row');if(art){const h=document.createElement('h3');h.textContent=name;h.style.margin='16px 0 8px';art.before(h);}}}}}
+ if(currentRoot()&&view.part==='test'&&canTests(view.level)){const c=level(view.level),rows=byTest(tasks(c.id),view.test);if(c)asWireAssignment(c,rows);if(['movers','flyers'].includes(view.level)){const training=new Set(rows.filter(w=>String(w.unit||'').endsWith(' · Training')).map(w=>w.id));const all=[...app.querySelectorAll('[data-as-pick]')];const exam=all.find(x=>!training.has(x.value)),first=all.find(x=>training.has(x.value));if(first&&exam){for(const [input,name] of [[exam,'Exam Practice'],[first,'Training']]){const art=input.closest('.as-lesson-row');if(art){const h=document.createElement('h3');h.textContent=name;h.style.margin='16px 0 8px';art.before(h);}}}}}
 }
 const baseGroups=courseGroups;
 if(hali){
@@ -155,6 +155,7 @@ function show(path,loaded=false){
   return;
  }
  const epoch=++navEpoch;
+ if(window.FlyersBooksLive?.[book]&&!loaded){(async()=>{try{if(t)await window.FlyersBooksLive[book].load(Number(t));}catch(e){console.warn('Kho đề Flyers chưa đồng bộ',e);}if(epoch===navEpoch&&currentRoot()&&current==='library'&&canBrowse(id))show(path,true);})();return;}
  if(window.MoversBooksLive?.[book]&&!loaded){(async()=>{try{if(t)await window.MoversBooksLive[book].load(Number(t));}catch(e){console.warn('Kho đề Movers chưa đồng bộ',e);}if(epoch===navEpoch&&currentRoot()&&current==='library'&&canBrowse(id))show(path,true);})();return;}
  if(window.StartersBooksLive?.[book]&&!loaded){(async()=>{try{if(t)await window.StartersBooksLive[book].load(Number(t));}catch(e){console.warn('Kho đề chưa đồng bộ',e);}if(epoch===navEpoch&&currentRoot()&&current==='library'&&canBrowse(id))show(path,true);})();return;}
  if(book==='oxford'&&window.OxfordStartersLive&&!loaded){(async()=>{try{if(t)await window.OxfordStartersLive.load(Number(t));}catch(e){console.warn('Oxford chưa đồng bộ',e);}if(epoch===navEpoch&&currentRoot()&&current==='library'&&canBrowse(id))show(path,true);})();return;}
