@@ -952,15 +952,35 @@ function updateNav(){
   document.querySelectorAll('[data-admin]').forEach(x=>x.hidden=!admin);
   role.innerHTML=staff?'<span class="avatar">'+(admin?'QT':'GV')+'</span><span><b>'+esc(admin?'Quản lý cấp cao':'Giáo viên')+'</b><small>'+esc(cloud.user?.email||'')+'</small></span><span class="chev">⌄</span>':'<span class="avatar">GV</span><span><b>Đăng nhập giáo viên</b><small>Khu vực quản lý lớp</small></span><span class="chev">→</span>';
 }
+// Google OAuth must use a supported external browser, not an embedded app WebView.
+function embeddedGoogleBrowser(ua=navigator.userAgent){
+ return /Zalo|FBAN|FBAV|FB_IAB|Instagram|Line\/|MicroMessenger|TikTok|Snapchat/i.test(ua||'');
+}
+function mobileGoogleBrowser(ua=navigator.userAgent){return /iPhone|iPad|iPod|Android|Mobile/i.test(ua||'');}
+function googleMobileHint(embedded,mobile){
+ if(!embedded&&!mobile)return '';
+ return '<div class="notice" role="note" style="margin:12px 0"><strong>'+ (embedded?'Mở bằng Safari hoặc Chrome để đăng nhập Google':'Nếu đăng nhập Google không mở được')+'</strong><p class="muted mini">Nếu đang mở từ Zalo hoặc ứng dụng khác, bấm dấu ba chấm và chọn Mở bằng trình duyệt, hoặc mở Safari/Chrome rồi nhập địa chỉ dưới đây. Không cần xóa dữ liệu hay đăng xuất hồ sơ đã lưu.</p><p style="overflow-wrap:anywhere;user-select:text;-webkit-user-select:text"><a href="https://ngocminhenglish.github.io/#teacher-login">ngocminhenglish.github.io</a></p></div>';
+}
 function login(){
-  app.innerHTML='<section class="panel intro"><span class="tag">Khu vực nội bộ NgocMinh English</span><h1>Đăng nhập giáo viên & quản trị</h1><p class="muted">Dùng tài khoản Google đã được NgocMinh English cấp quyền. Quản lý cấp cao truy cập tất cả lớp; giáo viên chỉ truy cập lớp được phân công. Dữ liệu độc lập với HALI.</p><div class="space"></div><button class="btn yellow" id="googleLogin" '+(!cloud.ready||signingIn?'disabled':'')+'>Đăng nhập bằng Google</button><div class="space"></div><p class="muted mini" id="authMessage">'+esc(cloud.error||(cloud.ready?'Chưa có quyền? Hãy liên hệ quản trị viên NgocMinh English.':'Đang kết nối Firebase…'))+'</p><div class="space"></div><button class="btn light" data-page="library">Quay về thư viện học sinh</button></section>';
+  const embedded=embeddedGoogleBrowser(),mobile=mobileGoogleBrowser();
+  app.innerHTML='<section class="panel intro"><span class="tag">Khu vực nội bộ NgocMinh English</span><h1>Đăng nhập giáo viên & quản trị</h1><p class="muted">Dùng tài khoản Google đã được NgocMinh English cấp quyền. Quản lý cấp cao truy cập tất cả lớp; giáo viên chỉ truy cập lớp được phân công. Dữ liệu độc lập với HALI.</p>'+googleMobileHint(embedded,mobile)+'<div class="space"></div><button class="btn yellow" id="googleLogin" '+(!cloud.ready||signingIn||embedded?'disabled':'')+'>'+(signingIn?'Đang mở đăng nhập Google…':'Đăng nhập bằng Google')+'</button><div class="space"></div><p class="muted mini" id="authMessage" aria-live="polite">'+esc(cloud.error||(embedded?'Google hạn chế đăng nhập bên trong ứng dụng. Hãy mở Safari hoặc Chrome.':cloud.ready?'Chưa có quyền? Hãy liên hệ quản trị viên NgocMinh English.':'Đang kết nối Firebase…'))+'</p><div class="space"></div><button class="btn light" data-page="library">Quay về thư viện học sinh</button></section>';
   document.querySelector('#googleLogin').onclick=googleLogin;
 }
 async function googleLogin(){
   if(!cloud.ready||signingIn)return;
-  signingIn=true;cloud.error='';login();
+  if(embeddedGoogleBrowser()){cloud.error='Mở trang bằng Safari hoặc Chrome thay vì trình duyệt trong ứng dụng.';login();return;}
+  signingIn=true;cloud.error='';
+  // Invoke Firebase popup directly inside the click, without replacing its triggering element first.
+  const button=app.querySelector('#googleLogin');if(button){button.disabled=true;button.textContent='Đang mở đăng nhập Google…';}
+  const msg=app.querySelector('#authMessage');if(msg)msg.textContent='Chọn tài khoản Google trong cửa sổ đăng nhập.';
   try { const provider=new api.GoogleAuthProvider();provider.setCustomParameters({prompt:'select_account'});await api.signInWithPopup(auth,provider); }
-  catch(e){cloud.error=e.code==='auth/popup-blocked'?'Cửa sổ đăng nhập bị chặn. Hãy cho phép popup, hoặc mở website bằng Chrome/Safari.':'Không đăng nhập được. Hãy thử lại. ('+(e.code||'kết nối')+')';}
+  catch(e){
+   const code=e?.code||'';
+   if(['auth/popup-blocked','auth/operation-not-supported-in-this-environment','auth/web-storage-unsupported','auth/internal-error','auth/unauthorized-domain'].includes(code))cloud.error='Không mở được đăng nhập Google. Hãy mở trực tiếp website bằng Safari hoặc Chrome; nếu vẫn lỗi, liên hệ quản trị viên.'+(code==='auth/unauthorized-domain'?' (Tên miền chưa được xác thực.)':'');
+   else if(code==='auth/popup-closed-by-user'||code==='auth/cancelled-popup-request')cloud.error='Cửa sổ Google đã đóng hoặc chưa hoàn tất. Hãy bấm đăng nhập lại trên Safari hoặc Chrome.';
+   else if(code==='auth/network-request-failed')cloud.error='Kết nối Google bị gián đoạn. Kiểm tra mạng rồi thử lại.';
+   else cloud.error='Không đăng nhập được. Hãy thử lại bằng Safari hoặc Chrome. ('+(code||'kết nối')+')';
+  }
   finally{signingIn=false;if(current==='login')login();}
 }
 async function logout(){
