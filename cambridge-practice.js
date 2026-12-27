@@ -8,7 +8,9 @@ const LEVELS=['starters','movers','flyers'];
 const isLevel=id=>LEVELS.includes(id);
 const level=id=>cats.find(c=>c.id===id);
 const currentRoot=()=>hali?selectedCourse===ROOT:libraryGroup===ROOT;
-let view={level:'',test:'',part:''}, navEpoch=0;
+const BOOKS=[['mini-trainer','Mini Trainer Starters Test',2],['oxford','Oxford Starters Test',0],['practice','Practice Test Starters',0],['skill-builder-1','Skill Builder Starters 1',0],['skill-builder-2','Skill Builder Starters 2',0],['success','Starters Success Test',0],['starters-1','Starters Test 1',0],['starters-2','Starters Test 2',0],['starters-3','Starters Test 3',0],['starters-4','Starters Test 4',0],['collins','Starters Test Collins',0]];
+const bookInfo=id=>BOOKS.find(b=>b[0]===id);
+let view={level:'',book:'',test:'',part:''}, navEpoch=0;
 const textKey=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const matches=(q,s)=>!q||textKey(s).includes(q);
 const canBrowse=id=>isLevel(id)&&(hali?!!window.haliCanOpenCode(id,'vocab'):canProgram(id));
@@ -18,8 +20,8 @@ const isOldPractice=w=>isLevel(w?.cat)&&!isTagged(w)&&(hali?w.section==='exam':(
 const belongs=w=>isTagged(w)||isOldPractice(w);
 const tasks=id=>worksheets.filter(w=>w.cat===id&&belongs(w)&&!w.flash&&Array.isArray(w.stations)&&w.stations.length&&numQ(w)>0);
 const words=id=>worksheets.filter(w=>w.cat===id&&isTagged(w)&&Array.isArray(w.flash)&&w.flash.length);
-const byTest=(rows,test)=>rows.filter(w=>test==='sample'?isOldPractice(w):isTagged(w)&&Number(w.cambridgeTest)===Number(test));
-const testNumbers=id=>[...new Set([1,2,3,...worksheets.filter(w=>w.cat===id&&isTagged(w)).map(w=>Number(w.cambridgeTest))])].sort((a,b)=>a-b);
+const byTest=(rows,test,book=view.book)=>rows.filter(w=>test==='sample'?isOldPractice(w):isTagged(w)&&Number(w.cambridgeTest)===Number(test)&&(!book||w.cambridgeBook===book));
+const testNumbers=(id,book)=>[...new Set([...Array.from({length:bookInfo(book)?.[2]||0},(_,i)=>i+1),...worksheets.filter(w=>w.cat===id&&isTagged(w)&&(!book||w.cambridgeBook===book)).map(w=>Number(w.cambridgeTest))])].sort((a,b)=>a-b);
 const testName=t=>t==='sample'?'Bài luyện mẫu':'Test '+t;
 const partName=p=>p==='test'?'Bài test':'Từ vựng';
 const empty=msg=>'<div class="panel empty">'+esc(msg)+'</div>';
@@ -29,7 +31,8 @@ const breadcrumbs=()=>{
  if(!view.level)return '';
  const crumbs=[crumb('root',NAME)];
  if(view.level)crumbs.push(crumb(view.level,level(view.level).name));
- if(view.test)crumbs.push(crumb(view.level+'|'+view.test,testName(view.test)));
+ if(view.book)crumbs.push(crumb(view.level+'|'+view.book,bookInfo(view.book)[1]));
+ if(view.test)crumbs.push(crumb(view.level+'|'+(view.book?view.book+'|':'')+view.test,testName(view.test)));
  if(view.part)crumbs.push('<span aria-current="page">'+partName(view.part)+'</span>');
  return '<nav class="cp-breadcrumb" aria-label="Đường dẫn luyện đề">'+crumbs.join('<span aria-hidden="true">/</span>')+'</nav>';
 };
@@ -65,13 +68,16 @@ function practiceGroups(){
   });
  }else if(!canBrowse(view.level)){
   return header+empty('Tài khoản chưa được cấp quyền vào cấp độ này.');
+ }else if(view.level==='starters'&&!view.book&&!view.test){
+  cards=BOOKS.filter(b=>matches(q,b[1])).map(b=>folder('starters|'+b[0],b[1],b[2]?b[2]+' Test':'Chờ tài liệu','test'));
+  if(matches(q,'Bài luyện mẫu'))cards.push(folder('starters|sample','Bài luyện mẫu','Nội dung luyện tập cũ','worksheet'));
  }else if(!view.test){
-  const id=view.level;
-  cards=testNumbers(id).filter(n=>matches(q,'Test '+n+' '+level(id).name)).map(n=>folder(id+'|'+n,'Test '+n,'Bài test · Từ vựng','test'));
-  // Move prior original practice, not actual Cambridge past papers, outside the numbered tests.
-  if(matches(q,'Bài luyện mẫu '+level(id).name))cards.push(folder(id+'|sample','Bài luyện mẫu','Nội dung luyện tập cũ','worksheet'));
+  const id=view.level,prefix=id+'|'+(view.book?view.book+'|':'');
+  cards=testNumbers(id,view.book).filter(n=>matches(q,'Test '+n+' '+level(id).name)).map(n=>folder(prefix+n,'Test '+n,'Bài test · Từ vựng','test'));
+  if(!view.book&&matches(q,'Bài luyện mẫu '+level(id).name))cards.push(folder(id+'|sample','Bài luyện mẫu','Nội dung luyện tập cũ','worksheet'));
+  if(!cards.length)return header+empty('Đang chờ tài liệu để xác định số lượng Test.');
  }else if(!view.part){
-  const key=view.level+'|'+view.test+'|';
+  const key=view.level+'|'+(view.book?view.book+'|':'')+view.test+'|';
   if(matches(q,'Bài test '+testName(view.test)))cards.push(folder(key+'test','Bài test',canTests(view.level)?'Mở đề và giao bài':'🔒 Chỉ làm bài được giao','test',!canTests(view.level)));
   if(matches(q,'Từ vựng '+testName(view.test)))cards.push(folder(key+'vocab','Từ vựng','Flashcards · Nghe phát âm','worksheet'));
  }else return header+rowsForView();
@@ -92,11 +98,11 @@ if(hali){
  const baseTabs=gradeTabs;gradeTabs=function(){return currentRoot()?'':baseTabs()};
 }
 const baseLib=library;
-library=function(){baseLib();if(!currentRoot())return;if(!hali)app.querySelector('.program-group-heading')?.remove();const heading=app.querySelector('.library-searchbar h2');const p=app.querySelector('.library-searchbar p');if(heading)heading.textContent=view.part?partName(view.part):view.test?testName(view.test):view.level?level(view.level).name:NAME;if(p)p.textContent=view.part?'':view.test?'Chọn bài test hoặc từ vựng.':view.level?'Chọn Test.':'Chọn cấp độ luyện thi.';const q=app.querySelector('#search');if(q){q.placeholder='Tìm cấp độ hoặc Test...';q.addEventListener('input',wire);}wire();};
+library=function(){baseLib();if(!currentRoot())return;if(!hali)app.querySelector('.program-group-heading')?.remove();const heading=app.querySelector('.library-searchbar h2');const p=app.querySelector('.library-searchbar p');if(heading)heading.textContent=view.part?partName(view.part):view.test?testName(view.test):view.book?bookInfo(view.book)[1]:view.level?level(view.level).name:NAME;if(p)p.textContent=view.part?'':view.test?'Chọn bài test hoặc từ vựng.':view.book?'Chọn Test.':view.level==='starters'?'Chọn bộ đề.':view.level?'Chọn Test.':'Chọn cấp độ luyện thi.';const q=app.querySelector('#search');if(q){q.placeholder='Tìm cấp độ, bộ đề hoặc Test...';q.addEventListener('input',wire);}wire();};
 function show(path,loaded=false){
- const [id,t='',part='']=path.split('|');
+ const segments=path.split('|'),id=segments.shift(),book=id==='starters'&&bookInfo(segments[0])?segments.shift():'',t=segments.shift()||'',part=segments.shift()||'';
  if(id==='root'){
-  navEpoch++;view={level:'',test:'',part:''};
+  navEpoch++;view={level:'',book:'',test:'',part:''};
   if(hali){selectedCourse=ROOT;camFolder='';}else resetLibraryGroup(ROOT);
   query='';route('library');return;
  }
@@ -111,7 +117,7 @@ function show(path,loaded=false){
   (async()=>{try{if(isStudent()&&!await verifyMember(true)){route('studentLogin');return;}await ensureProgram(id);if(epoch===navEpoch&&currentRoot()&&current==='library'&&canBrowse(id))show(path,true);}
   catch(e){if(epoch===navEpoch&&currentRoot()&&current==='library'){if(!part&&canBrowse(id))show(path,true);else toast('Không tải được học liệu. Vui lòng thử lại.');console.error(e);}}})();return;
  }
- view={level:id,test:t,part};query='';route('library');
+ view={level:id,book,test:t,part};query='';route('library');
 }
 document.addEventListener('click',e=>{
  const b=e.target.closest('[data-cp-nav]');if(!b)return;
