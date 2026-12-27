@@ -63,10 +63,28 @@ async function load(){
 }
 function panel(){
  if(!isAdmin()||app.querySelector('#miniLiveImport'))return;
- app.insertAdjacentHTML('beforeend','<section class="panel" id="miniLiveImport"><h3>Đồng bộ Mini Trainer Starters – Test 1</h3><p>Training và Exam Practice, 88 flashcards. Chỉ nhập gói riêng Test 1; không thay đổi dữ liệu cũ.</p><label class="field">Tệp JSON riêng<input type="file" id="miniLiveFile" accept=".json,application/json"></label><button type="button" class="btn yellow" id="miniLiveSync" disabled>Đồng bộ Mini Trainer Test 1</button><p id="miniLiveStatus" role="status"></p></section>');
+ app.insertAdjacentHTML('beforeend','<section class="panel" id="miniLiveImport"><h3>Đồng bộ Mini Trainer Starters – Test 1</h3><p>Training và Exam Practice, 88 flashcards. Chỉ nhập gói riêng Test 1; không thay đổi dữ liệu cũ.</p><label class="field">Tệp JSON riêng<input type="file" id="miniLiveFile" accept=".json,application/json"></label><button type="button" class="btn yellow" id="miniLiveSync" disabled>Đồng bộ Mini Trainer Test 1</button> <button type="button" class="btn light" id="miniLiveVerify">Kiểm tra dữ liệu đã lưu</button><p id="miniLiveStatus" role="status"></p></section>');
  const p=app.querySelector('#miniLiveImport'),f=p.querySelector('#miniLiveFile'),b=p.querySelector('#miniLiveSync'),s=p.querySelector('#miniLiveStatus');
  f.onchange=()=>{b.disabled=!f.files?.[0];s.textContent=f.files?.[0]?'Sẵn sàng đồng bộ tệp đã chọn.':'';};
  const report=x=>{s.textContent=x;};
+ const verified=()=>report('ĐÃ ĐỒNG BỘ VÀ KIỂM TRA TEST 1: 41 hoạt động, 160 câu tự chấm, 88 flashcards. Test 2 không được nhập.');
+ const verify=p.querySelector('#miniLiveVerify');
+ if(verify)verify.onclick=async()=>{
+  if(!isAdmin())return;verify.disabled=f.disabled=b.disabled=true;
+  try{
+   await load();assert(metadata&&wordData);
+   const media={},ids=Object.keys(metadata.counts);
+   for(let i=0;i<ids.length;i+=2){
+    if(!isAdmin())throw Error('Không còn quyền quản trị.');
+    const next=ids.slice(i,i+2),values=await Promise.all(next.map(k=>getAsset('tasks',k,metadata.counts[k])));
+    next.forEach((k,j)=>media[k]=values[j]);report('Đang kiểm tra hình và audio: '+Math.min(i+2,ids.length)+'/'+ids.length+' mục…');
+   }
+   assert(Object.entries(wordData.media).every(([k,v])=>media[k]===v));
+   const raw=JSON.stringify({format:metadata.format,book:metadata.book,test:metadata.test,source:metadata.source,tasks:metadata.tasks,vocab:wordData.vocab,media});
+   assert(await digest(new TextEncoder().encode(raw))===HASH);putRows();verified();
+  }catch(e){console.error(e);report('Chưa xác minh đủ: '+(e.message||'Hãy nhập lại gói riêng.'));}
+  finally{verify.disabled=f.disabled=false;b.disabled=!f.files?.[0];}
+ };
  b.onclick=async()=>{
   if(!isAdmin()||!f.files?.[0])return;b.disabled=f.disabled=true;
   try{
@@ -83,10 +101,18 @@ function panel(){
    const learning=records('vocab',JSON.stringify(vocab));
    const checkAdmin=()=>{if(!isAdmin())throw Error('Không còn quyền quản trị.');};
    async function prepare(kind,rs){
-    const snap=await api.getDocsFromServer(coll(kind)),expected=new Map(rs.map(r=>[r.id,r]));
-    const existing=new Set();
-    for(const doc of snap.docs){const exp=expected.get(doc.id),r=doc.data();if(!exp||r.index!==exp.index||r.payload!==exp.payload)throw Error('Có dữ liệu khác trong kho riêng. Không ghi đè.');existing.add(doc.id);}
-    return rs.filter(r=>!existing.has(r.id));
+    const missing=[];
+    for(let i=0;i<rs.length;i+=6){
+     checkAdmin();
+     await Promise.all(rs.slice(i,i+6).map(async exp=>{
+      let doc;
+      for(let attempt=0;attempt<3;attempt++){try{doc=await api.getDocFromServer(ref(kind,exp.id));break;}catch(e){if(attempt===2)throw e;}}
+      if(!doc.exists()){missing.push(exp);return;}
+      const r=doc.data();if(r.index!==exp.index||r.payload!==exp.payload)throw Error('Có dữ liệu khác trong kho riêng. Không ghi đè.');
+     }));
+     report('Đang đối chiếu '+kind+': '+Math.min(i+6,rs.length)+'/'+rs.length+' phần…');
+    }
+    return missing.sort((a,b)=>rs.indexOf(a)-rs.indexOf(b));
    }
    async function write(kind,rs){
     let done=0;for(let i=0;i<rs.length;i+=12){checkAdmin();const batch=api.writeBatch(db);const chunk=rs.slice(i,i+12);
@@ -101,15 +127,15 @@ function panel(){
    await write('learning',missingWords);
    await write('tasks',missingTasks.filter(r=>r.id.startsWith('catalog-')));
    report('Đang đọc lại và đối chiếu dữ liệu đã lưu…');
-   assert(!(await prepare('tasks',taskRecords)).length&&!(await prepare('learning',learning)).length);
+   assert((!missingTasks.length||!(await prepare('tasks',taskRecords)).length)&&(!missingWords.length||!(await prepare('learning',learning)).length));
    metadata=meta;wordData=vocab;owner=cloud.user.uid;putRows();
-   report('ĐÃ ĐỒNG BỘ VÀ KIỂM TRA TEST 1: 41 hoạt động, 160 câu tự chấm, 88 flashcards. Test 2 không được nhập.');
+   verified();
    toast('Đã đồng bộ Mini Trainer Test 1.');
   }catch(e){console.error(e);report('Chưa đồng bộ: '+(e.message||'Vui lòng thử lại.'));b.disabled=f.disabled=false;}
  };
 }
 async function getAsset(kind,key,count,cid,aid){
- const chunk=await Promise.all(Array.from({length:count},(_,i)=>api.getDocFromServer(kind==='assignment'?api.doc(db,'classes',cid,'assignments',aid,'miniMedia',key+'-'+i):ref('tasks',key+'-'+i))));
+ const chunk=await Promise.all(Array.from({length:count},async(_,i)=>{const r=kind==='assignment'?api.doc(db,'classes',cid,'assignments',aid,'miniMedia',key+'-'+i):ref('tasks',key+'-'+i);for(let n=0;n<3;n++){try{return await api.getDocFromServer(r);}catch(e){if(n===2||e.code==='permission-denied')throw e;}}}));
  assert(chunk.every((s,i)=>s.exists()&&s.data().index===i&&typeof s.data().payload==='string'));
  const data=chunk.map(s=>s.data().payload).join('');
  assert(/^data:(image\/jpeg|audio\/mpeg);base64,[A-Za-z0-9+/=]+$/.test(data));return data;
