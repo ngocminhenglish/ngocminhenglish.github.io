@@ -1,7 +1,7 @@
 /* Academy Stars 1–4: activity-by-activity review, preserving stored station and scoring formats. */
 (function(){
 'use strict';
-const baseWorkbook=workbookQuiz,baseTest=testTaking,baseAS2=as2Quiz;
+const baseWorkbook=workbookQuiz,baseTest=testTaking,baseAS2=as2Quiz,baseIntro=intro;
 const h=v=>esc(String(v??''));
 const isAS1Workbook=w=>!!w?.stations?.[0]?.workbook&&!w.grade1Book&&!w.grade2Book&&w.stations.some(s=>/^as1-ws-/.test(s.art||''));
 const isAS1Test=w=>!!w?.stations?.[0]?.test&&w.stations.some(s=>s.activities?.some(a=>/^starters-test-/.test(a.art||'')));
@@ -103,6 +103,12 @@ function render(){
  };
  update();
 }
+intro=function(){
+ baseIntro();const w=active;if(!w||!(isAS1Workbook(w)||isAS1Test(w)||modern(w.stations?.[0])))return;
+ const form=app.querySelector('#begin');if(!form)return;
+ const ul=form.querySelector('ul');if(ul)ul.innerHTML='<li>Hoàn thành mọi câu trong từng Activity rồi bấm Kiểm tra đáp án.</li><li>Hệ thống hiển thị đúng/sai, đáp án và điểm; Activity đã kiểm tra không sửa được.</li><li>Hoàn thành đủ '+groups(w).length+' Activity rồi nộp một lần. Câu ví dụ không tính điểm.</li>';
+ form.querySelectorAll('.notice').forEach(p=>{if(p.textContent.includes('Phần tô màu, vẽ, khoanh âm'))p.textContent='Bài vẽ, tô màu hoặc viết tự do: thực hành trên khung luyện tập hoặc trong vở. Chỉ những câu có đáp án xác định được tự động tính điểm.';});
+};
 workbookQuiz=function(){return isAS1Workbook(active)||modern(active?.stations?.[0])?render():baseWorkbook();};
 testTaking=function(){return isAS1Test(active)||modern(active?.stations?.[0])?render():baseTest();};
 as2Quiz=function(){return modern(active?.stations?.[0])?render():baseAS2();};
