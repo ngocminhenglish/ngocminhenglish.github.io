@@ -74,7 +74,7 @@ async function load(n){
  loading[n]=job;
  try{return await job;}finally{if(loading[n]===job)delete loading[n];}
 }
-async function loadAll(){for(const n of NUMBERS)await load(n);}
+async function loadAll(){if(!cloud.ready||!permitted())return;if(isStaff())await registerStaff();for(let i=0;i<NUMBERS.length;i+=4)await Promise.all(NUMBERS.slice(i,i+4).map(n=>load(n)));}
 async function importData(file,report){
  assert(isAdmin(),'Chỉ quản trị được đồng bộ.');
  const bytes=await file.arrayBuffer(),hash=await digest(bytes);
@@ -152,9 +152,9 @@ assignmentSource=function(w){return task(w)?'startersBook:'+book:origSource(w);}
 assignmentSourceLabel=function(s){return s==='startersBook:'+book?PREFIX:origLabel(s);};
 asLessonName=function(w){return task(w)?w.title:origLesson(w);};
 const origRole=checkRole;
-checkRole=async function(u){reset();await origRole(u);if(isStaff()&&permitted())try{await loadAll();}catch(e){console.warn(PREFIX,e)}};
+checkRole=async function(u){reset();await origRole(u);};
 const origRefresh=refreshStaff;
-refreshStaff=async function(){await origRefresh();if(isStaff()&&permitted())try{await loadAll();}catch(e){console.warn(PREFIX,e)}};
+refreshStaff=async function(){await origRefresh();if(!permitted())reset();};
 
 const origIntro=intro;
 intro=function(){origIntro();if(!task(active))return;const f=app.querySelector('#begin');if(f)for(const ul of f.querySelectorAll('ul'))ul.innerHTML='<li>Hoàn thành đủ tất cả câu hỏi rồi nộp một lần.</li><li>Điểm và đáp án hiện sau khi nộp thành công.</li>';};
