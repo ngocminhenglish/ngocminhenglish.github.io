@@ -10,9 +10,10 @@ const level=id=>cats.find(c=>c.id===id);
 const currentRoot=()=>hali?selectedCourse===ROOT:libraryGroup===ROOT;
 const BOOKS=[['mini-trainer','Mini Trainer Starters Test',1],['oxford','Oxford Starters Test',4],['practice','Practice Test Starters',0],['skill-builder-1','Skill Builder Starters 1',0],['skill-builder-2','Skill Builder Starters 2',0],['success','Starters Success Test',0],['starters-1','Starters Test 1',0],['starters-2','Starters Test 2',0],['starters-3','Starters Test 3',0],['starters-4','Starters Test 4',0],['collins','Starters Test Collins',0]];
 const MOVERS_BOOKS=[['movers-mini-trainer','Mini Trainer Movers Test',0],['movers-success','Mover Success Test',0],['movers-collins','Mover Test Collins',0],['movers-1','Mover Test Vol 1',0],['movers-2','Mover Test Vol 2',0],['movers-3','Mover Test Vol 3',0],['movers-4','Mover Test Vol 4',0],['movers-oxford','Oxford Movers Test',0],['movers-practice','Practice Test Movers',0],['movers-skill-builder-1','Skill Builder Movers 1',0],['movers-skill-builder-2','Skill Builder Movers 2',0]];
-const booksFor=id=>id==='starters'?BOOKS:id==='movers'?MOVERS_BOOKS:[];
+const FLYERS_BOOKS=[["flyers-collins","Flyer Collin tests",0],["flyers-success","Flyer test succeed",0],["flyers-1","Flyers test vol 1",0],["flyers-2","Flyers test vol 2",0],["flyers-3","Flyers test vol 3",0],["flyers-4","Flyers test vol 4",0],["flyers-mini-trainer","Mini trainer test",0],["flyers-oxford","Oxford flyer test",0],["flyers-practice","Practice test flyers",0],["flyers-skill-builder-1","skill builder flyer test 1",0],["flyers-skill-builder-2","skill builder flyer test 2",0]];
+const booksFor=id=>id==='starters'?BOOKS:id==='movers'?MOVERS_BOOKS:id==='flyers'?FLYERS_BOOKS:[];
 const additional=id=>window.StartersBooksConfig?.[id]||window.MoversBooksConfig?.[id];
-const bookInfo=id=>[...BOOKS,...MOVERS_BOOKS].find(b=>b[0]===id);
+const bookInfo=id=>[...BOOKS,...MOVERS_BOOKS,...FLYERS_BOOKS].find(b=>b[0]===id);
 const bookAt=(id,b)=>booksFor(id).some(x=>x[0]===b);
 const countBook=b=>additional(b[0])?Object.keys(additional(b[0]).tests).length:b[2];
 let view={level:'',book:'',test:'',part:''}, navEpoch=0;
@@ -25,7 +26,7 @@ const isOldPractice=w=>isLevel(w?.cat)&&!isTagged(w)&&(hali?w.section==='exam':(
 const belongs=w=>isTagged(w)||isOldPractice(w);
 const tasks=id=>worksheets.filter(w=>w.cat===id&&belongs(w)&&!w.flash&&Array.isArray(w.stations)&&w.stations.length&&numQ(w)>0);
 const words=id=>worksheets.filter(w=>w.cat===id&&isTagged(w)&&Array.isArray(w.flash)&&w.flash.length);
-const byTest=(rows,test,book=view.book)=>rows.filter(w=>test==='sample'?isOldPractice(w):isTagged(w)&&Number(w.cambridgeTest)===Number(test)&&(book?w.cambridgeBook===book:view.level!=='movers'||!bookAt('movers',w.cambridgeBook)));
+const byTest=(rows,test,book=view.book)=>rows.filter(w=>test==='sample'?isOldPractice(w):isTagged(w)&&Number(w.cambridgeTest)===Number(test)&&(book?w.cambridgeBook===book:!['movers','flyers'].includes(view.level)||!bookAt(view.level,w.cambridgeBook)));
 const testNumbers=(id,book)=>[...new Set([...(additional(book)?Object.keys(additional(book).tests).map(Number):Array.from({length:bookInfo(book)?.[2]||0},(_,i)=>i+1)),...worksheets.filter(w=>w.cat===id&&isTagged(w)&&(!book||w.cambridgeBook===book)).map(w=>Number(w.cambridgeTest))])].sort((a,b)=>a-b);
 const testName=t=>t==='sample'?'Bài luyện mẫu':(additional(view.book)?.label||'Test')+' '+t;
 const partName=p=>p==='test'?'Bài test':'Từ vựng';
@@ -98,7 +99,7 @@ function practiceGroups(){
  }else if(booksFor(view.level).length&&!view.book&&!view.test){
   const id=view.level;
   cards=booksFor(id).filter(b=>matches(q,b[1])).map(b=>folder(id+'|'+b[0],b[1],countBook(b)?countBook(b)+' '+(additional(b[0])?.label||'Test'):'Chờ tài liệu','test'));
-  if(id==='movers'){
+  if(id==='movers'||id==='flyers'){
    const legacy=[...new Set(worksheets.filter(w=>w.cat===id&&isTagged(w)&&!bookAt(id,w.cambridgeBook)).map(w=>Number(w.cambridgeTest)))].sort((a,b)=>a-b);
    cards.push(...legacy.filter(n=>matches(q,'Test '+n+' Nội dung luyện tập cũ')).map(n=>folder(id+'|'+n,'Test '+n,'Nội dung luyện tập cũ','worksheet')));
   }
