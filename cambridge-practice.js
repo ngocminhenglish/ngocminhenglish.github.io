@@ -9,7 +9,9 @@ const isLevel=id=>LEVELS.includes(id);
 const level=id=>cats.find(c=>c.id===id);
 const currentRoot=()=>hali?selectedCourse===ROOT:libraryGroup===ROOT;
 const BOOKS=[['mini-trainer','Mini Trainer Starters Test',1],['oxford','Oxford Starters Test',4],['practice','Practice Test Starters',0],['skill-builder-1','Skill Builder Starters 1',0],['skill-builder-2','Skill Builder Starters 2',0],['success','Starters Success Test',0],['starters-1','Starters Test 1',0],['starters-2','Starters Test 2',0],['starters-3','Starters Test 3',0],['starters-4','Starters Test 4',0],['collins','Starters Test Collins',0]];
+const additional=id=>window.StartersBooksConfig?.[id];
 const bookInfo=id=>BOOKS.find(b=>b[0]===id);
+const countBook=b=>additional(b[0])?Object.keys(additional(b[0]).tests).length:b[2];
 let view={level:'',book:'',test:'',part:''}, navEpoch=0;
 const textKey=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const matches=(q,s)=>!q||textKey(s).includes(q);
@@ -21,8 +23,8 @@ const belongs=w=>isTagged(w)||isOldPractice(w);
 const tasks=id=>worksheets.filter(w=>w.cat===id&&belongs(w)&&!w.flash&&Array.isArray(w.stations)&&w.stations.length&&numQ(w)>0);
 const words=id=>worksheets.filter(w=>w.cat===id&&isTagged(w)&&Array.isArray(w.flash)&&w.flash.length);
 const byTest=(rows,test,book=view.book)=>rows.filter(w=>test==='sample'?isOldPractice(w):isTagged(w)&&Number(w.cambridgeTest)===Number(test)&&(!book||w.cambridgeBook===book));
-const testNumbers=(id,book)=>[...new Set([...Array.from({length:bookInfo(book)?.[2]||0},(_,i)=>i+1),...worksheets.filter(w=>w.cat===id&&isTagged(w)&&(!book||w.cambridgeBook===book)).map(w=>Number(w.cambridgeTest))])].sort((a,b)=>a-b);
-const testName=t=>t==='sample'?'Bài luyện mẫu':'Test '+t;
+const testNumbers=(id,book)=>[...new Set([...(additional(book)?Object.keys(additional(book).tests).map(Number):Array.from({length:bookInfo(book)?.[2]||0},(_,i)=>i+1)),...worksheets.filter(w=>w.cat===id&&isTagged(w)&&(!book||w.cambridgeBook===book)).map(w=>Number(w.cambridgeTest))])].sort((a,b)=>a-b);
+const testName=t=>t==='sample'?'Bài luyện mẫu':(additional(view.book)?.label||'Test')+' '+t;
 const partName=p=>p==='test'?'Bài test':'Từ vựng';
 const empty=msg=>'<div class="panel empty">'+esc(msg)+'</div>';
 const folder=(path,name,desc,tint='worksheet',locked=false)=>asFolderCard('data-cp-nav',path,name,desc,tint).replace('class="as-folder-card','class="as-folder-card cp-folder'+(locked?' cp-locked':''));
@@ -74,7 +76,7 @@ function rowsForView(){
  if(!filtered.length)return (window.MiniTrainerLive?empty(rows.length?'Không tìm thấy nội dung phù hợp.':'Chưa có học liệu. Nội dung sẽ được bổ sung sau.'):miniPanel()||empty('Chưa có học liệu.'));
  if(view.part==='test'){
   const forms=asAssignmentList(c,filtered).replace('Chọn cả Unit','Chọn tất cả bài trong Test');
-  const ox=view.book==='oxford'&&window.OxfordStartersLive;const manual=ox?ox.manualRows(Number(view.test)):miniView()&&window.MiniTrainerLive?window.MiniTrainerLive.manualRows():[];
+  const ox=view.book==='oxford'&&window.OxfordStartersLive;const extra=window.StartersBooksLive?.[view.book];const manual=ox?ox.manualRows(Number(view.test)):extra?extra.manualRows(Number(view.test)):miniView()&&window.MiniTrainerLive?window.MiniTrainerLive.manualRows():[];
   return forms+(manual.length?'<section class="panel"><h3>Speaking và các hoạt động giáo viên hướng dẫn</h3><p>Không có đáp án cố định; giáo viên hướng dẫn và đánh giá trực tiếp, không tự chấm.</p>'+manual.map(t=>'<div class="as-lesson-row"><div><strong>'+esc(t.group+' · '+t.name)+'</strong></div><button class="btn light" data-mini-manual="'+esc(t.id)+'">Mở bài →</button></div>').join('')+'</section>':'');
  }
  return '<div class="as-lesson-list">'+filtered.map(w=>'<article class="as-lesson-row"><div class="as-lesson-info"><strong>'+esc(w.title)+'</strong><small>'+w.flash.length+' thẻ từ vựng</small></div><button type="button" class="btn light" data-flash="'+esc(w.id)+'">Học từ vựng →</button></article>').join('')+'</div>';
@@ -91,11 +93,11 @@ function practiceGroups(){
  }else if(!canBrowse(view.level)){
   return header+empty('Tài khoản chưa được cấp quyền vào cấp độ này.');
  }else if(view.level==='starters'&&!view.book&&!view.test){
-  cards=BOOKS.filter(b=>matches(q,b[1])).map(b=>folder('starters|'+b[0],b[1],b[2]?b[2]+' Test':'Chờ tài liệu','test'));
+  cards=BOOKS.filter(b=>matches(q,b[1])).map(b=>folder('starters|'+b[0],b[1],countBook(b)?countBook(b)+' '+(additional(b[0])?.label||'Test'):'Chờ tài liệu','test'));
   if(matches(q,'Bài luyện mẫu'))cards.push(folder('starters|sample','Bài luyện mẫu','Nội dung luyện tập cũ','worksheet'));
  }else if(!view.test){
   const id=view.level,prefix=id+'|'+(view.book?view.book+'|':'');
-  cards=testNumbers(id,view.book).filter(n=>matches(q,'Test '+n+' '+level(id).name)).map(n=>folder(prefix+n,'Test '+n,'Bài test · Từ vựng','test'));
+  cards=testNumbers(id,view.book).filter(n=>matches(q,testName(n)+' '+level(id).name)).map(n=>folder(prefix+n,testName(n),'Bài test · Từ vựng','test'));
   if(!view.book&&matches(q,'Bài luyện mẫu '+level(id).name))cards.push(folder(id+'|sample','Bài luyện mẫu','Nội dung luyện tập cũ','worksheet'));
   if(!cards.length)return header+empty('Đang chờ tài liệu để xác định số lượng Test.');
  }else if(!view.part){
@@ -105,7 +107,7 @@ function practiceGroups(){
  }else return header+rowsForView();
  return header+(cards.length?'<div class="as-folder-grid cp-grid">'+cards.join('')+'</div>':empty('Không tìm thấy thư mục phù hợp.'));
 }
-function wire(){wireMini();app.querySelectorAll('[data-mini-manual]').forEach(b=>b.onclick=()=>view.book==='oxford'?window.OxfordStartersLive.manual(Number(view.test),b.dataset.miniManual,()=>show('starters|oxford|'+view.test+'|test',true)):window.MiniTrainerLive.manual(b.dataset.miniManual,()=>show('starters|mini-trainer|1|test',true)));if(currentRoot()&&view.part==='test'&&canTests(view.level)){const c=level(view.level);if(c)asWireAssignment(c,byTest(tasks(c.id),view.test));}}
+function wire(){wireMini();app.querySelectorAll('[data-mini-manual]').forEach(b=>b.onclick=()=>view.book==='oxford'?window.OxfordStartersLive.manual(Number(view.test),b.dataset.miniManual,()=>show('starters|oxford|'+view.test+'|test',true)):window.StartersBooksLive?.[view.book]?window.StartersBooksLive[view.book].manual(Number(view.test),b.dataset.miniManual,()=>show('starters|'+view.book+'|'+view.test+'|test',true)):window.MiniTrainerLive.manual(b.dataset.miniManual,()=>show('starters|mini-trainer|1|test',true)));if(currentRoot()&&view.part==='test'&&canTests(view.level)){const c=level(view.level);if(c)asWireAssignment(c,byTest(tasks(c.id),view.test));}}
 const baseGroups=courseGroups;
 if(hali){
  const card=()=>'<button type="button" class="cam-root-card" data-cp-nav="root"><span aria-hidden="true" class="cam-cover subject-art cp-cover" data-art="exam"></span><span class="cam-root-copy"><strong>'+NAME+'</strong><small>Starters · Movers · Flyers</small><span class="cam-open">Mở thư mục →</span></span></button>';
@@ -135,6 +137,7 @@ function show(path,loaded=false){
   return;
  }
  const epoch=++navEpoch;
+ if(window.StartersBooksLive?.[book]&&!loaded){(async()=>{try{if(t)await window.StartersBooksLive[book].load(Number(t));}catch(e){console.warn('Kho đề chưa đồng bộ',e);}if(epoch===navEpoch&&currentRoot()&&current==='library'&&canBrowse(id))show(path,true);})();return;}
  if(book==='oxford'&&window.OxfordStartersLive&&!loaded){(async()=>{try{if(t)await window.OxfordStartersLive.load(Number(t));}catch(e){console.warn('Oxford chưa đồng bộ',e);}if(epoch===navEpoch&&currentRoot()&&current==='library'&&canBrowse(id))show(path,true);})();return;}
  if(book==='mini-trainer'&&window.MiniTrainerLive&&!loaded){
   (async()=>{try{await window.MiniTrainerLive.load();}catch(e){console.warn('Mini Trainer chưa đồng bộ',e);}if(epoch===navEpoch&&currentRoot()&&current==='library'&&canBrowse(id))show(path,true);})();return;
@@ -157,3 +160,4 @@ document.head.append(style);
 // The main page was initially rendered before this optional module loaded.
 if(current==='library')library();
 })();
+
