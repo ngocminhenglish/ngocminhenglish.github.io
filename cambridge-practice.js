@@ -1,0 +1,126 @@
+/* Dedicated YLE test library. The existing class catalogue and assignment
+   permissions remain authoritative; this file only changes navigation. */
+(function installCambridgePractice(){
+'use strict';
+const hali=typeof window.haliCanOpenCode==='function';
+const ROOT='cambridgePractice', NAME='Luyện đề Cambridge';
+const LEVELS=['starters','movers','flyers'];
+const isLevel=id=>LEVELS.includes(id);
+const level=id=>cats.find(c=>c.id===id);
+const currentRoot=()=>hali?selectedCourse===ROOT:libraryGroup===ROOT;
+let view={level:'',test:'',part:''}, navEpoch=0;
+const textKey=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const matches=(q,s)=>!q||textKey(s).includes(q);
+const canBrowse=id=>isLevel(id)&&(hali?!!window.haliCanOpenCode(id,'vocab'):canProgram(id));
+const canTests=id=>canBrowse(id)&&isStaff();
+const isTagged=w=>isLevel(w?.cat)&&Number.isInteger(Number(w.cambridgeTest))&&Number(w.cambridgeTest)>0;
+const isOldPractice=w=>isLevel(w?.cat)&&!isTagged(w)&&(hali?w.section==='exam':(w.section||'unit')==='unit');
+const belongs=w=>isTagged(w)||isOldPractice(w);
+const tasks=id=>worksheets.filter(w=>w.cat===id&&belongs(w)&&!w.flash&&Array.isArray(w.stations)&&w.stations.length&&numQ(w)>0);
+const words=id=>worksheets.filter(w=>w.cat===id&&isTagged(w)&&Array.isArray(w.flash)&&w.flash.length);
+const byTest=(rows,test)=>rows.filter(w=>test==='sample'?isOldPractice(w):isTagged(w)&&Number(w.cambridgeTest)===Number(test));
+const testNumbers=id=>[...new Set([1,2,3,...worksheets.filter(w=>w.cat===id&&isTagged(w)).map(w=>Number(w.cambridgeTest))])].sort((a,b)=>a-b);
+const testName=t=>t==='sample'?'Bài luyện mẫu':'Test '+t;
+const partName=p=>p==='test'?'Bài test':'Từ vựng';
+const empty=msg=>'<div class="panel empty">'+esc(msg)+'</div>';
+const folder=(path,name,desc,tint='worksheet',locked=false)=>asFolderCard('data-cp-nav',path,name,desc,tint).replace('class="as-folder-card','class="as-folder-card cp-folder'+(locked?' cp-locked':''));
+const crumb=(path,label)=>'<button type="button" class="back" data-cp-nav="'+esc(path)+'">'+esc(label)+'</button>';
+const breadcrumbs=()=>{
+ const crumbs=[crumb('root',NAME)];
+ if(view.level)crumbs.push(crumb(view.level,level(view.level).name));
+ if(view.test)crumbs.push(crumb(view.level+'|'+view.test,testName(view.test)));
+ if(view.part)crumbs.push('<span aria-current="page">'+partName(view.part)+'</span>');
+ return '<nav class="cp-breadcrumb" aria-label="Đường dẫn luyện đề">'+crumbs.join('<span aria-hidden="true">/</span>')+'</nav>';
+};
+const baseModes=modesFor;
+modesFor=function(c){return baseModes(c).filter(m=>!isLevel(c.id)||m.id!==(hali?'exam':'unit'));};
+const baseItems=modeItems;
+modeItems=function(cat,mode){
+ const xs=baseItems(cat,mode);
+ return isLevel(cat)?xs.filter(w=>!isTagged(w)&&!isOldPractice(w)):xs;
+};
+const baseSource=assignmentSource,baseSourceLabel=assignmentSourceLabel;
+assignmentSource=function(w){return belongs(w)&&!w.flash?'cambridgePractice':baseSource(w)};
+assignmentSourceLabel=function(s){return s==='cambridgePractice'?NAME:baseSourceLabel(s)};
+function rowsForView(){
+ const c=level(view.level);
+ if(!c||!canBrowse(c.id))return empty('Tài khoản chưa được cấp quyền vào cấp độ này.');
+ const rows=view.part==='vocab'?byTest(words(c.id),view.test):byTest(tasks(c.id),view.test);
+ if(view.part==='test'&&!canTests(c.id))return '<div class="panel"><p>🔒 Bài test chỉ mở khi giáo viên giao.</p><button type="button" class="btn yellow" data-page="'+(hali?'classInbox':'myAssignments')+'">Bài tập được giao</button></div>';
+ const q=textKey(query.trim());
+ const filtered=rows.filter(w=>matches(q,w.title+' '+w.unit));
+ if(!filtered.length)return empty(rows.length?'Không tìm thấy nội dung phù hợp.':'Chưa có học liệu. Nội dung sẽ được bổ sung sau.');
+ if(view.part==='test')return asAssignmentList(c,filtered).replace('Chọn cả Unit','Chọn tất cả bài trong Test');
+ return '<div class="as-lesson-list">'+filtered.map(w=>'<article class="as-lesson-row"><div class="as-lesson-info"><strong>'+esc(w.title)+'</strong><small>'+w.flash.length+' thẻ từ vựng</small></div><button type="button" class="btn light" data-flash="'+esc(w.id)+'">Học từ vựng →</button></article>').join('')+'</div>';
+}
+function practiceGroups(){
+ const q=textKey(query.trim());
+ const header=breadcrumbs();
+ let cards=[];
+ if(!view.level){
+  cards=LEVELS.filter(id=>matches(q,NAME+' '+level(id).name+' '+level(id).desc+' Test 1 Test 2 Test 3')).map(id=>{
+   const c=level(id),locked=!canBrowse(id);
+   return folder(id,c.name,c.desc+(locked?' · 🔒 Chưa có quyền':''),'worksheet',locked);
+  });
+ }else if(!canBrowse(view.level)){
+  return header+empty('Tài khoản chưa được cấp quyền vào cấp độ này.');
+ }else if(!view.test){
+  const id=view.level;
+  cards=testNumbers(id).filter(n=>matches(q,'Test '+n+' '+level(id).name)).map(n=>folder(id+'|'+n,'Test '+n,'Bài test · Từ vựng','test'));
+  // Move prior original practice, not actual Cambridge past papers, outside the numbered tests.
+  if(matches(q,'Bài luyện mẫu '+level(id).name))cards.push(folder(id+'|sample','Bài luyện mẫu','Nội dung luyện tập cũ','worksheet'));
+ }else if(!view.part){
+  const key=view.level+'|'+view.test+'|';
+  if(matches(q,'Bài test '+testName(view.test)))cards.push(folder(key+'test','Bài test',canTests(view.level)?'Mở đề và giao bài':'🔒 Chỉ làm bài được giao','test',!canTests(view.level)));
+  if(matches(q,'Từ vựng '+testName(view.test)))cards.push(folder(key+'vocab','Từ vựng','Flashcards · Nghe phát âm','worksheet'));
+ }else return header+rowsForView();
+ return header+(cards.length?'<div class="as-folder-grid cp-grid">'+cards.join('')+'</div>':empty('Không tìm thấy thư mục phù hợp.'));
+}
+function wire(){if(currentRoot()&&view.part==='test'&&canTests(view.level)){const c=level(view.level);if(c)asWireAssignment(c,byTest(tasks(c.id),view.test));}}
+const baseGroups=courseGroups;
+if(hali){
+ const card=()=>'<button type="button" class="cam-root-card" data-cp-nav="root"><span aria-hidden="true" class="cam-cover subject-art cp-cover" data-art="exam"></span><span class="cam-root-copy"><strong>'+NAME+'</strong><small>Starters · Movers · Flyers</small><span class="cam-open">Mở thư mục →</span></span></button>';
+ courseGroups=function(){if(currentRoot())return practiceGroups();const old=baseGroups();if(selectedCourse!=='all'||!matches(textKey(query.trim()),NAME+' Starters Movers Flyers Test'))return old;return old.includes('cam-root-grid')?old.replace(/<\/div>\s*$/,card()+'</div>'):'<div class="cam-root-grid">'+card()+'</div>';};
+ const baseTabs=gradeTabs;
+ gradeTabs=function(){let h=baseTabs();if(currentRoot())h=h.replace('class="class-tab active" data-select-course="all" aria-pressed="true"','class="class-tab " data-select-course="all" aria-pressed="false"');return h.replace('</div>','<button type="button" class="class-tab '+(currentRoot()?'active':'')+'" data-cp-nav="root" aria-pressed="'+currentRoot()+'">'+NAME+'</button></div>');};
+}else{
+ LIBRARY_GROUPS.push({id:ROOT,name:NAME,subtitle:'Starters · Movers · Flyers',ids:[],cover:'cambridge',accent:'#396C8B'});
+ const baseCard=programCard;
+ programCard=function(g){return g.id===ROOT?baseCard(g).replace('data-library-group="'+ROOT+'"','data-cp-nav="root"'):baseCard(g);};
+ courseGroups=function(){return currentRoot()?practiceGroups():baseGroups();};
+ const baseTabs=gradeTabs;gradeTabs=function(){return currentRoot()?'':baseTabs()};
+}
+const baseLib=library;
+library=function(){baseLib();if(!currentRoot())return;const heading=app.querySelector('.library-searchbar h2');const p=app.querySelector('.library-searchbar p');if(heading)heading.textContent=view.part?partName(view.part):view.test?testName(view.test):view.level?level(view.level).name:NAME;if(p)p.textContent=view.part?'':view.test?'Chọn bài test hoặc từ vựng.':view.level?'Chọn Test.':'Chọn cấp độ luyện thi.';const q=app.querySelector('#search');if(q){q.placeholder='Tìm cấp độ hoặc Test...';q.addEventListener('input',wire);}wire();};
+function show(path,loaded=false){
+ const [id,t='',part='']=path.split('|');
+ if(id==='root'){
+  navEpoch++;view={level:'',test:'',part:''};
+  if(hali){selectedCourse=ROOT;camFolder='';}else resetLibraryGroup(ROOT);
+  query='';route('library');return;
+ }
+ if(!isLevel(id)||t&&t!=='sample'&&!/^\d+$/.test(t)||part&&!['test','vocab'].includes(part))return;
+ if(!canBrowse(id)){
+  toast('Chỉ học sinh và giáo viên được cấp quyền cấp độ này mới có thể mở.');
+  if(hali?!window.haliCodeMember?.()&&!isStaff():!isStudent()&&!isStaff())route(hali?'haliStudentLogin':'studentLogin');
+  return;
+ }
+ const epoch=++navEpoch;
+ if(!hali&&!loaded){
+  (async()=>{try{if(isStudent()&&!await verifyMember(true)){route('studentLogin');return;}await ensureProgram(id);if(epoch===navEpoch&&currentRoot()&&current==='library'&&canBrowse(id))show(path,true);}
+  catch(e){if(epoch===navEpoch&&currentRoot()){toast('Không tải được học liệu. Vui lòng thử lại.');console.error(e);}}})();return;
+ }
+ view={level:id,test:t,part};query='';route('library');
+}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('[data-cp-nav]');if(!b)return;
+ e.preventDefault();e.stopImmediatePropagation();show(b.dataset.cpNav);
+},true);
+const baseCategory=category;
+category=function(){if(currentRoot()&&view.level&&courseId===view.level&&((active&&belongs(active))||selectedMode===(hali?'exam':'unit')))return route('library');return baseCategory();};
+const style=document.createElement('style');
+style.textContent='.cp-breadcrumb{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:12px 0 18px;color:inherit}.cp-breadcrumb .back{margin:0;padding:5px 7px;font-size:14px}.cp-grid .cp-folder{min-height:97px}.cp-locked .as-folder-label small{font-weight:600}.cam-cover.cp-cover{height:84px;min-height:0;width:112px;flex:0 0 112px;border-radius:9px;background-size:cover;background-position:center}@media(max-width:500px){.cam-cover.cp-cover{width:94px;height:71px;flex-basis:94px}}';
+document.head.append(style);
+// The main page was initially rendered before this optional module loaded.
+if(current==='library')library();
+})();
