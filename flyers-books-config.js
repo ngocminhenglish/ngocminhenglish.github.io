@@ -1,0 +1,2 @@
+/* Only verified public metadata. Private study data is in Firebase. */
+window.FlyersBooksConfig={"flyers-collins":{"title":"Flyer Collin tests","label":"Test","format":"flyers-collins-private-v1","tests":{"1":{"sha":"0692f1d5ef82af1fdab47740c1228ce356450f363b0780c39ff05d5cccd34232","tasks":15,"words":50,"questions":68},"2":{"sha":"6a95c6ad0c448532f506d64a25fc44983e663b218d19f7337fd7dd5421b034fc","tasks":15,"words":50,"questions":68},"3":{"sha":"21b61e0c38f1e7bae1410b67ae008aa9e3720eedfdb5a4c9454713b1135f80b3","tasks":15,"words":50,"questions":68}}}};
