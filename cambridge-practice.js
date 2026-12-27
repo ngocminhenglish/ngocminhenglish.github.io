@@ -26,6 +26,7 @@ const empty=msg=>'<div class="panel empty">'+esc(msg)+'</div>';
 const folder=(path,name,desc,tint='worksheet',locked=false)=>asFolderCard('data-cp-nav',path,name,desc,tint).replace('class="as-folder-card','class="as-folder-card cp-folder'+(locked?' cp-locked':''));
 const crumb=(path,label)=>'<button type="button" class="back" data-cp-nav="'+esc(path)+'">'+esc(label)+'</button>';
 const breadcrumbs=()=>{
+ if(!view.level)return '';
  const crumbs=[crumb('root',NAME)];
  if(view.level)crumbs.push(crumb(view.level,level(view.level).name));
  if(view.test)crumbs.push(crumb(view.level+'|'+view.test,testName(view.test)));
@@ -91,7 +92,7 @@ if(hali){
  const baseTabs=gradeTabs;gradeTabs=function(){return currentRoot()?'':baseTabs()};
 }
 const baseLib=library;
-library=function(){baseLib();if(!currentRoot())return;const heading=app.querySelector('.library-searchbar h2');const p=app.querySelector('.library-searchbar p');if(heading)heading.textContent=view.part?partName(view.part):view.test?testName(view.test):view.level?level(view.level).name:NAME;if(p)p.textContent=view.part?'':view.test?'Chọn bài test hoặc từ vựng.':view.level?'Chọn Test.':'Chọn cấp độ luyện thi.';const q=app.querySelector('#search');if(q){q.placeholder='Tìm cấp độ hoặc Test...';q.addEventListener('input',wire);}wire();};
+library=function(){baseLib();if(!currentRoot())return;if(!hali)app.querySelector('.program-group-heading')?.remove();const heading=app.querySelector('.library-searchbar h2');const p=app.querySelector('.library-searchbar p');if(heading)heading.textContent=view.part?partName(view.part):view.test?testName(view.test):view.level?level(view.level).name:NAME;if(p)p.textContent=view.part?'':view.test?'Chọn bài test hoặc từ vựng.':view.level?'Chọn Test.':'Chọn cấp độ luyện thi.';const q=app.querySelector('#search');if(q){q.placeholder='Tìm cấp độ hoặc Test...';q.addEventListener('input',wire);}wire();};
 function show(path,loaded=false){
  const [id,t='',part='']=path.split('|');
  if(id==='root'){
@@ -108,7 +109,7 @@ function show(path,loaded=false){
  const epoch=++navEpoch;
  if(!hali&&!loaded){
   (async()=>{try{if(isStudent()&&!await verifyMember(true)){route('studentLogin');return;}await ensureProgram(id);if(epoch===navEpoch&&currentRoot()&&current==='library'&&canBrowse(id))show(path,true);}
-  catch(e){if(epoch===navEpoch&&currentRoot()){toast('Không tải được học liệu. Vui lòng thử lại.');console.error(e);}}})();return;
+  catch(e){if(epoch===navEpoch&&currentRoot()&&current==='library'){if(!part&&canBrowse(id))show(path,true);else toast('Không tải được học liệu. Vui lòng thử lại.');console.error(e);}}})();return;
  }
  view={level:id,test:t,part};query='';route('library');
 }
