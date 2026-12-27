@@ -177,10 +177,6 @@ quiz=async function(){
  }});
  }catch(e){if(mount.isConnected&&can()){mount.innerHTML='<p role="alert">'+esc(e.message||'Không tải được học liệu.')+'</p><button class="btn light" id="oxRetry">Thử tải lại</button>';mount.querySelector('#oxRetry').onclick=()=>quiz();}}
 };
-const origSuccess=success;
-success=function(){origSuccess();const r=lastResult;if(!r?.title?.startsWith(PREFIX)||!r.detail?.length)return;
- app.insertAdjacentHTML('beforeend','<section class="panel" data-protected-material><h2>Chi tiết đáp án</h2>'+r.detail.map(q=>'<div class="test-question '+(q.correct?'correct':'wrong')+'"><strong>'+esc(q.question)+'</strong><span>'+(q.correct?'✓ Đúng':'✗ Sai')+'</span><span>Em trả lời: '+esc(q.answer)+'</span><span>Đáp án: '+esc(q.expected)+'</span></div>').join('')+'</section>');
-};
 const origFlash=flashcards;
 flashcards=function(){if(!key(active)||!active.flash)return origFlash();const w=active,n=Number(w.cambridgeTest);
  if(!permitted()||!wordData[n])return route('library');
