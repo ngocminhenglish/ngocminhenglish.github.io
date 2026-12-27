@@ -1253,7 +1253,7 @@ function updateRosterCount(cid,students){
  for(const node of document.querySelectorAll('[data-roster-count]'))if(node.dataset.rosterCount===cid)node.textContent=text;
  return text;
 }
-const randomCode=()=>Array.from(crypto.getRandomValues(new Uint8Array(12)),x=>x.toString(16).padStart(2,'0')).join('').toUpperCase().match(/.{1,4}/g).join('-');
+const randomCode=()=>{const a=new Uint32Array(1),range=900000000,limit=Math.floor(4294967296/range)*range;let x;do{x=crypto.getRandomValues(a)[0]}while(x>=limit);return String(100000000+x%range).match(/.{3}/g).join('-');};
 function clearPrivate(){G9_TOPIC_LEARNING.clear();G9_TOPIC_REVIEW.clear();G9_TOPIC_PRACTICE.clear();g9Topic=0;g9Part='';g9PracticeId='';
  enrollment=null;loadedPrograms.clear();selectedExerciseVersion=null;versionFolderCat='';if(PROTECTED_BUILD){worksheets=[];for(let n=6;n<=9;n++)for(const k of ['THEORY','WORDFORM','MANUAL','TITLES'])delete window['G'+n+'_'+k]}
  active=null;draft=null;integrity=null;
@@ -2514,13 +2514,13 @@ async function showDeviceProfiles(box){
 }
 let addingDeviceProfile=false;
 function studentLogin(){
- app.innerHTML='<section class="panel intro"><span class="tag">NgocMinh English</span><h1>Chọn học sinh / lớp học</h1><p class="muted">Đăng nhập một lần để mở tất cả lớp được liên kết của cùng học sinh. Chọn lớp; bài được giao và kết quả vẫn tách riêng.</p><div id="deviceProfiles"></div><div class="space"></div><h3>Thêm lớp hoặc học sinh</h3><p class="muted mini">Nhập số Zalo đã đăng ký và mã của học sinh. Mã chung mở tất cả lớp đã liên kết. Không cần đăng xuất hồ sơ đang học.</p><form id="studentLoginForm"><label class="field">Số Zalo đã đăng ký<input required name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="VD: 09…"></label><label class="field">Mã kích hoạt một lần<input required name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Mã giáo viên gửi"></label><div class="space"></div><button class="btn yellow" type="submit" '+(!cloud.ready||addingDeviceProfile?'disabled':'')+'>Thêm hồ sơ / vào lớp</button></form><p class="muted mini" id="studentLoginStatus">'+(cloud.ready?'Mỗi học sinh/lớp dùng mã được cấp riêng.':'Đang kết nối hệ thống…')+'</p><div class="space"></div><button class="btn light" data-page="login">Giáo viên / quản trị đăng nhập Google</button> <button class="btn light" data-page="library">Về thư viện</button></section>';
+ app.innerHTML='<section class="panel intro"><span class="tag">NgocMinh English</span><h1>Chọn học sinh / lớp học</h1><p class="muted">Đăng nhập một lần để mở tất cả lớp được liên kết của cùng học sinh. Chọn lớp; bài được giao và kết quả vẫn tách riêng.</p><div id="deviceProfiles"></div><div class="space"></div><h3>Thêm lớp hoặc học sinh</h3><p class="muted mini">Nhập số Zalo đã đăng ký và mã của học sinh. Mã chung mở tất cả lớp đã liên kết. Không cần đăng xuất hồ sơ đang học.</p><form id="studentLoginForm"><label class="field">Số Zalo đã đăng ký<input required name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="VD: 09…"></label><label class="field">Mã kích hoạt một lần<input required name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Mã 9 chữ số hoặc mã cũ 24 ký tự"></label><div class="space"></div><button class="btn yellow" type="submit" '+(!cloud.ready||addingDeviceProfile?'disabled':'')+'>Thêm hồ sơ / vào lớp</button></form><p class="muted mini" id="studentLoginStatus">'+(cloud.ready?'Mỗi học sinh/lớp dùng mã được cấp riêng.':'Đang kết nối hệ thống…')+'</p><div class="space"></div><button class="btn light" data-page="login">Giáo viên / quản trị đăng nhập Google</button> <button class="btn light" data-page="library">Về thư viện</button></section>';
  showDeviceProfiles(app.querySelector('#deviceProfiles'));
  document.querySelector('#studentLoginForm').onsubmit=async e=>{
   e.preventDefault();if(!cloud.ready||addingDeviceProfile||integrity?.running)return;
   const f=new FormData(e.target),phone=phoneKey(f.get('phone')),code=normalizeCode(f.get('code'));
   const msg=app.querySelector('#studentLoginStatus'),btn=e.target.querySelector('button');
-  if(!/^\d{8,15}$/.test(phone)||!/^[0-9A-F]{24}$/.test(code)){msg.textContent='Kiểm tra số Zalo và mã kích hoạt 24 ký tự.';return}
+  if(!/^\d{8,15}$/.test(phone)||!/^(?:[0-9A-F]{24}|[0-9]{9})$/.test(code)){msg.textContent='Kiểm tra số Zalo và mã kích hoạt 9 chữ số (hoặc mã cũ 24 ký tự).';return}
   addingDeviceProfile=true;btn.disabled=true;msg.textContent='Đang kiểm tra mã riêng…';
   const name='nm-pupil-'+Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
   let p,claimAttempted=false,claimCommitted=false;
