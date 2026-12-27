@@ -1794,7 +1794,7 @@ function wireV2Import(cat){
 const oldV2Render=renderVersionTwo;renderVersionTwo=function(c){oldV2Render(c);if(isAdmin()&&versionedProgram(c.id)&&!versionWorksheets(c.id,2).length){app.insertAdjacentHTML('afterbegin',v2ImportSection(c.id));wireV2Import(c.id);}};
 const oldV2Account=account;account=function(){oldV2Account();if(isAdmin()&&PROTECTED_BUILD){app.insertAdjacentHTML('beforeend','<div class="panel"><h3>Cập nhật tài liệu lớp 6, lớp 7 và lớp 8</h3><button class="btn yellow" data-course-mode="grade6|unit">Lớp 6 – Phiên bản 1 / 2</button> <button class="btn yellow" data-course-mode="grade7|unit">Lớp 7 – Phiên bản 1 / 2</button> <button class="btn yellow" data-course-mode="grade8|unit">Lớp 8 – Phiên bản 1 / 2</button></div>');}};
 
-const bulkEnsureCatalog=async cat=>{if(cat==='starters'&&window.MiniTrainerLive){try{await ensureProgram(cat)}catch(e){console.warn('Chưa có thư viện Starters cũ',e)}await window.MiniTrainerLive.load();return;}await ensureProgram(cat);};
+const bulkEnsureCatalog=async cat=>{if(cat==='starters'&&window.MiniTrainerLive){try{await ensureProgram(cat)}catch(e){console.warn('Chưa có thư viện Starters cũ',e)}await window.MiniTrainerLive.load();if(window.OxfordStartersLive)await window.OxfordStartersLive.loadAll();return;}await ensureProgram(cat);};
 const bulkSources=(cat,types)=>versionedProgram(cat)?['1','2',...(types.includes('test')?['test']:[])]:types;
 const bulkDefaultSource=(cat,types)=>cat==='grade2'&&types.includes('as1worksheet')?'as1worksheet':cat==='grade3'&&types.includes('as2worksheet')?'as2worksheet':versionedProgram(cat)&&types.includes('1')?'1':'all';
 
@@ -2995,6 +2995,8 @@ asBookCatalog=function(c,book,part='',unit=''){as4CatalogBase(c,book,part,unit);
 const as4AccountBase=account;account=function(){as4AccountBase();if(isAdmin()&&PROTECTED_BUILD)as4ImportPanel();};
 </script>
 <script src="mini-trainer-preview.js?v=20261227-live1"></script>
-<script src="cambridge-practice.js?v=20261227-live1"></script>
+<script src="cambridge-practice.js?v=20261227-oxford1"></script>
 <script src="mini-trainer-live.js?v=20261227-live2"></script>
+<script src="oxford-preview.js?v=20261227-oxford1"></script>
+<script src="oxford-live.js?v=20261227-oxford1"></script>
 </body></html>
