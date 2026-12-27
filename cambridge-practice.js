@@ -8,7 +8,7 @@ const LEVELS=['starters','movers','flyers'];
 const isLevel=id=>LEVELS.includes(id);
 const level=id=>cats.find(c=>c.id===id);
 const currentRoot=()=>hali?selectedCourse===ROOT:libraryGroup===ROOT;
-const BOOKS=[['mini-trainer','Mini Trainer Starters Test',2],['oxford','Oxford Starters Test',0],['practice','Practice Test Starters',0],['skill-builder-1','Skill Builder Starters 1',0],['skill-builder-2','Skill Builder Starters 2',0],['success','Starters Success Test',0],['starters-1','Starters Test 1',0],['starters-2','Starters Test 2',0],['starters-3','Starters Test 3',0],['starters-4','Starters Test 4',0],['collins','Starters Test Collins',0]];
+const BOOKS=[['mini-trainer','Mini Trainer Starters Test',1],['oxford','Oxford Starters Test',0],['practice','Practice Test Starters',0],['skill-builder-1','Skill Builder Starters 1',0],['skill-builder-2','Skill Builder Starters 2',0],['success','Starters Success Test',0],['starters-1','Starters Test 1',0],['starters-2','Starters Test 2',0],['starters-3','Starters Test 3',0],['starters-4','Starters Test 4',0],['collins','Starters Test Collins',0]];
 const bookInfo=id=>BOOKS.find(b=>b[0]===id);
 let view={level:'',book:'',test:'',part:''}, navEpoch=0;
 const textKey=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
@@ -46,6 +46,23 @@ modeItems=function(cat,mode){
 const baseSource=assignmentSource,baseSourceLabel=assignmentSourceLabel;
 assignmentSource=function(w){return belongs(w)&&!w.flash?'cambridgePractice':baseSource(w)};
 assignmentSourceLabel=function(s){return s==='cambridgePractice'?NAME:baseSourceLabel(s)};
+const MINI_HASH='cc18e7bf671386795e0afa1c435dbc9b856ade8981c6867c8f563088caba7802';
+const miniView=()=>view.level==='starters'&&view.book==='mini-trainer'&&view.test==='1'&&!!view.part;
+function miniPanel(){return isAdmin()&&miniView()?'<section class="panel" id="miniPrivatePanel"><h3>Xem thử Mini Trainer – Test 1</h3><p>Chọn gói JSON riêng quản trị để thử Training, Exam Practice và flashcards. Dữ liệu chỉ mở trên thiết bị này; chưa giao bài hoặc lưu điểm thật.</p><label class="field">Gói riêng Test 1<input type="file" id="miniPreviewFile" accept=".json,application/json"></label><button type="button" class="btn yellow" id="miniPreviewOpen" disabled>Mở bản xem thử</button><p id="miniPreviewStatus" role="status"></p><div id="miniPreviewMount"></div></section>':'';}
+function wireMini(){
+ if(!miniView()||!isAdmin())return;
+ const f=app.querySelector('#miniPreviewFile'),b=app.querySelector('#miniPreviewOpen'),status=app.querySelector('#miniPreviewStatus'),mount=app.querySelector('#miniPreviewMount');
+ if(!f||!b||!status||!mount)return;
+ f.onchange=()=>{b.disabled=!f.files?.[0];status.textContent='';mount.replaceChildren();};
+ b.onclick=async()=>{if(!isAdmin()||!miniView()||!f.files?.[0])return;b.disabled=true;status.textContent='Đang kiểm tra gói riêng…';try{
+ const file=f.files[0];if(file.size>30000000)throw Error('Tệp quá lớn.');
+ const bytes=await file.arrayBuffer(),hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('');
+ if(hash!==MINI_HASH)throw Error('Gói không đúng bản Test 1 đã kiểm tra.');
+ if(!isAdmin()||!miniView()||!currentRoot()||!mount.isConnected)return;
+ const data=JSON.parse(new TextDecoder().decode(bytes));window.MiniTrainerPreview.mount(mount,data,{logo:document.querySelector(hali?'.hali-logo':'.nm-logo')?.src||'',can:()=>isAdmin()&&currentRoot()&&miniView()&&mount.isConnected});
+ status.textContent='Đã mở bản xem thử riêng. Không lưu điểm thật.';
+ }catch(e){status.textContent='Chưa mở được: '+(e.message||'Vui lòng thử lại.');}finally{b.disabled=false;}};
+}
 function rowsForView(){
  const c=level(view.level);
  if(!c||!canBrowse(c.id))return empty('Tài khoản chưa được cấp quyền vào cấp độ này.');
@@ -53,7 +70,7 @@ function rowsForView(){
  if(view.part==='test'&&!canTests(c.id))return '<div class="panel"><p>🔒 Bài test chỉ mở khi giáo viên giao.</p><button type="button" class="btn yellow" data-page="'+(hali?'classInbox':'myAssignments')+'">Bài tập được giao</button></div>';
  const q=textKey(query.trim());
  const filtered=rows.filter(w=>matches(q,w.title+' '+w.unit));
- if(!filtered.length)return empty(rows.length?'Không tìm thấy nội dung phù hợp.':'Chưa có học liệu. Nội dung sẽ được bổ sung sau.');
+ if(!filtered.length)return miniPanel()||empty(rows.length?'Không tìm thấy nội dung phù hợp.':'Chưa có học liệu. Nội dung sẽ được bổ sung sau.');
  if(view.part==='test')return asAssignmentList(c,filtered).replace('Chọn cả Unit','Chọn tất cả bài trong Test');
  return '<div class="as-lesson-list">'+filtered.map(w=>'<article class="as-lesson-row"><div class="as-lesson-info"><strong>'+esc(w.title)+'</strong><small>'+w.flash.length+' thẻ từ vựng</small></div><button type="button" class="btn light" data-flash="'+esc(w.id)+'">Học từ vựng →</button></article>').join('')+'</div>';
 }
@@ -83,7 +100,7 @@ function practiceGroups(){
  }else return header+rowsForView();
  return header+(cards.length?'<div class="as-folder-grid cp-grid">'+cards.join('')+'</div>':empty('Không tìm thấy thư mục phù hợp.'));
 }
-function wire(){if(currentRoot()&&view.part==='test'&&canTests(view.level)){const c=level(view.level);if(c)asWireAssignment(c,byTest(tasks(c.id),view.test));}}
+function wire(){wireMini();if(currentRoot()&&view.part==='test'&&canTests(view.level)){const c=level(view.level);if(c)asWireAssignment(c,byTest(tasks(c.id),view.test));}}
 const baseGroups=courseGroups;
 if(hali){
  const card=()=>'<button type="button" class="cam-root-card" data-cp-nav="root"><span aria-hidden="true" class="cam-cover subject-art cp-cover" data-art="exam"></span><span class="cam-root-copy"><strong>'+NAME+'</strong><small>Starters · Movers · Flyers</small><span class="cam-open">Mở thư mục →</span></span></button>';
@@ -115,7 +132,7 @@ function show(path,loaded=false){
  const epoch=++navEpoch;
  if(!hali&&!loaded){
   (async()=>{try{if(isStudent()&&!await verifyMember(true)){route('studentLogin');return;}await ensureProgram(id);if(epoch===navEpoch&&currentRoot()&&current==='library'&&canBrowse(id))show(path,true);}
-  catch(e){if(epoch===navEpoch&&currentRoot()&&current==='library'){if(!part&&canBrowse(id))show(path,true);else toast('Không tải được học liệu. Vui lòng thử lại.');console.error(e);}}})();return;
+  catch(e){if(epoch===navEpoch&&currentRoot()&&current==='library'){if((!part||isAdmin()&&book==='mini-trainer'&&t==='1')&&canBrowse(id))show(path,true);else toast('Không tải được học liệu. Vui lòng thử lại.');console.error(e);}}})();return;
  }
  view={level:id,book,test:t,part};query='';route('library');
 }
