@@ -50,6 +50,7 @@ const MINI_HASH='cc18e7bf671386795e0afa1c435dbc9b856ade8981c6867c8f563088caba780
 const miniView=()=>view.level==='starters'&&view.book==='mini-trainer'&&view.test==='1'&&!!view.part;
 function miniPanel(){return isAdmin()&&miniView()?'<section class="panel" id="miniPrivatePanel"><h3>Xem thử Mini Trainer – Test 1</h3><p>Chọn gói JSON riêng quản trị để thử Training, Exam Practice và flashcards. Dữ liệu chỉ mở trên thiết bị này; chưa giao bài hoặc lưu điểm thật.</p><label class="field">Gói riêng Test 1<input type="file" id="miniPreviewFile" accept=".json,application/json"></label><button type="button" class="btn yellow" id="miniPreviewOpen" disabled>Mở bản xem thử</button><p id="miniPreviewStatus" role="status"></p><div id="miniPreviewMount"></div></section>':'';}
 function wireMini(){
+ if(window.MiniTrainerLive){if(miniView()&&isAdmin()&&!window.MiniTrainerLive.ready())window.MiniTrainerLive.panel();return;}
  if(!miniView()||!isAdmin())return;
  const f=app.querySelector('#miniPreviewFile'),b=app.querySelector('#miniPreviewOpen'),status=app.querySelector('#miniPreviewStatus'),mount=app.querySelector('#miniPreviewMount');
  if(!f||!b||!status||!mount)return;
@@ -70,8 +71,12 @@ function rowsForView(){
  if(view.part==='test'&&!canTests(c.id))return '<div class="panel"><p>🔒 Bài test chỉ mở khi giáo viên giao.</p><button type="button" class="btn yellow" data-page="'+(hali?'classInbox':'myAssignments')+'">Bài tập được giao</button></div>';
  const q=textKey(query.trim());
  const filtered=rows.filter(w=>matches(q,w.title+' '+w.unit));
- if(!filtered.length)return miniPanel()||empty(rows.length?'Không tìm thấy nội dung phù hợp.':'Chưa có học liệu. Nội dung sẽ được bổ sung sau.');
- if(view.part==='test')return asAssignmentList(c,filtered).replace('Chọn cả Unit','Chọn tất cả bài trong Test');
+ if(!filtered.length)return (window.MiniTrainerLive?empty(rows.length?'Không tìm thấy nội dung phù hợp.':'Chưa có học liệu. Nội dung sẽ được bổ sung sau.'):miniPanel()||empty('Chưa có học liệu.'));
+ if(view.part==='test'){
+  const forms=asAssignmentList(c,filtered).replace('Chọn cả Unit','Chọn tất cả bài trong Test');
+  const manual=miniView()&&window.MiniTrainerLive?window.MiniTrainerLive.manualRows():[];
+  return forms+(manual.length?'<section class="panel"><h3>Speaking và các hoạt động giáo viên hướng dẫn</h3><p>Không có đáp án cố định; giáo viên hướng dẫn và đánh giá trực tiếp, không tự chấm.</p>'+manual.map(t=>'<div class="as-lesson-row"><div><strong>'+esc(t.group+' · '+t.name)+'</strong></div><button class="btn light" data-mini-manual="'+esc(t.id)+'">Mở bài →</button></div>').join('')+'</section>':'');
+ }
  return '<div class="as-lesson-list">'+filtered.map(w=>'<article class="as-lesson-row"><div class="as-lesson-info"><strong>'+esc(w.title)+'</strong><small>'+w.flash.length+' thẻ từ vựng</small></div><button type="button" class="btn light" data-flash="'+esc(w.id)+'">Học từ vựng →</button></article>').join('')+'</div>';
 }
 function practiceGroups(){
@@ -100,7 +105,7 @@ function practiceGroups(){
  }else return header+rowsForView();
  return header+(cards.length?'<div class="as-folder-grid cp-grid">'+cards.join('')+'</div>':empty('Không tìm thấy thư mục phù hợp.'));
 }
-function wire(){wireMini();if(currentRoot()&&view.part==='test'&&canTests(view.level)){const c=level(view.level);if(c)asWireAssignment(c,byTest(tasks(c.id),view.test));}}
+function wire(){wireMini();app.querySelectorAll('[data-mini-manual]').forEach(b=>b.onclick=()=>window.MiniTrainerLive.manual(b.dataset.miniManual,()=>show('starters|mini-trainer|1|test',true)));if(currentRoot()&&view.part==='test'&&canTests(view.level)){const c=level(view.level);if(c)asWireAssignment(c,byTest(tasks(c.id),view.test));}}
 const baseGroups=courseGroups;
 if(hali){
  const card=()=>'<button type="button" class="cam-root-card" data-cp-nav="root"><span aria-hidden="true" class="cam-cover subject-art cp-cover" data-art="exam"></span><span class="cam-root-copy"><strong>'+NAME+'</strong><small>Starters · Movers · Flyers</small><span class="cam-open">Mở thư mục →</span></span></button>';
@@ -130,6 +135,9 @@ function show(path,loaded=false){
   return;
  }
  const epoch=++navEpoch;
+ if(book==='mini-trainer'&&window.MiniTrainerLive&&!loaded){
+  (async()=>{try{await window.MiniTrainerLive.load();}catch(e){console.warn('Mini Trainer chưa đồng bộ',e);}if(epoch===navEpoch&&currentRoot()&&current==='library'&&canBrowse(id))show(path,true);})();return;
+ }
  if(!hali&&!loaded){
   (async()=>{try{if(isStudent()&&!await verifyMember(true)){route('studentLogin');return;}await ensureProgram(id);if(epoch===navEpoch&&currentRoot()&&current==='library'&&canBrowse(id))show(path,true);}
   catch(e){if(epoch===navEpoch&&currentRoot()&&current==='library'){if((!part||isAdmin()&&book==='mini-trainer'&&t==='1')&&canBrowse(id))show(path,true);else toast('Không tải được học liệu. Vui lòng thử lại.');console.error(e);}}})();return;
