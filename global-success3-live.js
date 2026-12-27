@@ -4,7 +4,7 @@
 'use strict';
 const CFG=window.GlobalSuccess3Config||{},FMT='global-success-grade3-private-v1',TITLE='Global Success 3',ID='gs3-hk1-',LIMIT=240000;
 const hali=typeof window.haliCanOpenCode==='function',cat=hali?'starters':'grade3',NUMBERS=Object.keys(CFG).map(Number).sort((a,b)=>a-b);
-const valid=n=>Object.hasOwn(CFG,n),key=w=>String(w?.id||'').startsWith(ID),task=w=>!!w?.stations?.[0]?.gsTask;
+const valid=n=>Object.hasOwn(CFG,n),key=w=>/^gs3-hk[12]-/.test(String(w?.id||'')),task=w=>!!w?.stations?.[0]?.gsTask;
 const permitted=()=>hali?!!window.haliCanOpenCode(cat,'vocab'):canProgram(cat);
 const assert=(ok,msg='Gói Global Success 3 không hợp lệ hoặc thiếu dữ liệu.')=>{if(!ok)throw Error(msg)};
 const digest=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('');
@@ -27,12 +27,12 @@ async function registerStaff(){
 }
 function rows(n,m){
  const scored=m.tasks.filter(t=>t.questions.length);
- const mk=(id,title,ts)=>({id:ID+n+'-'+id,cat,section:'unit',gs3Semester:1,gs3Unit:n,unit:'Unit '+n,title:name(n)+' · '+title,stations:ts.map(t=>({name:t.name,gsTask:t,gsUnit:n,gsAssets:Object.fromEntries(assets(t).map(k=>[k,m.counts[k]])),questions:t.questions.map(q=>({q:q.q,a:q.a[0],type:'text'}))}))});
+ const mk=(id,title,ts)=>({id:(n>10?'gs3-hk2-':ID)+n+'-'+id,cat,section:'unit',gs3Semester:n>10?2:1,gs3Unit:n,unit:'Unit '+n,title:name(n)+' · '+title,stations:ts.map(t=>({name:t.name,gsTask:t,gsUnit:n,gsAssets:Object.fromEntries(assets(t).map(k=>[k,m.counts[k]])),questions:t.questions.map(q=>({q:q.q,a:q.a[0],type:'text'}))}))});
  if(!scored.length)return [];
  // Each supplied Unit is one worksheet. Split only if the complete assignment would exceed the documented batch limit.
  const weight=ts=>JSON.stringify(ts).length*2+[...new Set(ts.flatMap(assets))].reduce((n,k)=>n+(m.sizes[k]||0)+4000,0)+40000;
- if(weight(scored)<8750000)return [mk('all','Bài tập và Listening',scored)];
- let groups=[],pending=[];for(const t of scored){if(pending.length&&weight([...pending,t])>=8750000){groups.push(pending);pending=[]}pending.push(t)}if(pending.length)groups.push(pending);
+ const qcount=ts=>ts.reduce((v,t)=>v+t.questions.length,0);if(weight(scored)<8750000&&(n<=10||qcount(scored)<=200))return [mk('all','Bài tập và Listening',scored)];
+ let groups=[],pending=[];for(const t of scored){if(pending.length&&(weight([...pending,t])>=8750000||(n>10&&qcount([...pending,t])>200))){groups.push(pending);pending=[]}pending.push(t)}if(pending.length)groups.push(pending);
  return groups.map((g,i)=>mk('part'+(i+1),'Bài tập · Phần '+(i+1),g));
 }
 function putRows(){worksheets=worksheets.filter(w=>!key(w));if(!isStaff()||!permitted())return;for(const n of NUMBERS)if(metadata[n])worksheets.push(...rows(n,metadata[n]))}
@@ -48,7 +48,7 @@ async function load(n){
  if(owner!==capture||!permitted()||!isStaff())return false;metadata[n]=m;putRows();return true})();
  loading[n]=job;try{return await job}finally{if(loading[n]===job)delete loading[n]}
 }
-async function loadAll(){if(!cloud.ready||!permitted()||!isStaff())return;await registerStaff();for(let i=0;i<NUMBERS.length;i+=4)await Promise.all(NUMBERS.slice(i,i+4).map(load))}
+async function loadAll(semester=0){if(!cloud.ready||!permitted()||!isStaff())return;await registerStaff();const ns=semester?NUMBERS.filter(n=>(n>10?2:1)===semester):NUMBERS;for(let i=0;i<ns.length;i+=4)await Promise.all(ns.slice(i,i+4).map(load))}
 function validate(d,n){
  assert(d?.format===FMT&&d.test===n&&d.book===TITLE&&d.label==='Unit'&&Array.isArray(d.tasks)&&Array.isArray(d.vocab)&&d.vocab.length===0&&d.media&&valid(n));
  assert(d.tasks.length===CFG[n].tasks&&d.tasks.reduce((s,t)=>s+t.questions.length,0)===CFG[n].questions&&Object.keys(d.media).length===CFG[n].media);
@@ -131,16 +131,16 @@ async function manual(c,n,id){if(!isStaff()||!permitted()||!metadata[n])return;c
  app.innerHTML='<button class="back" id="gsManualBack">‹ Quay lại Unit '+n+'</button><div id="gsManual">Đang tải hình…</div>';app.querySelector('#gsManualBack').onclick=()=>gs3SemesterCatalog(c,n);const mount=app.querySelector('#gsManual');
  try{const media=await mediaFor(w);if(!mount.isConnected||!isStaff()||!permitted())return;window.GlobalSuccess3Preview.mount(mount,{...metadata[n],tasks:[t],vocab:[],media},{mode:'manual',can:()=>isStaff()&&permitted()&&mount.isConnected})}catch(e){if(mount.isConnected)mount.textContent='Không tải được học liệu: '+e.message}
 }
-const prevSemester=gs3SemesterCatalog;gs3SemesterCatalog=async function(c,unit=0){
- if(c.id!==cat||!isStaff()||!permitted())return prevSemester(c,unit);
- app.innerHTML=asHeading(c,modeTitle(c,'unit'),c.name+' · Global Success 3','unit')+'<div class="panel" id="gs3Loading" role="status">Đang tải danh mục Học kỳ I…</div>';
- const anchor=app.querySelector('#gs3Loading');try{if(unit)await load(unit);else await loadAll();if(!anchor.isConnected||!isStaff()||!permitted())return;prevSemester(c,unit);
+const prevSemester=gs3SemesterCatalog;gs3SemesterCatalog=async function(c,unit=0,semester=unit>10?2:1){
+ if(c.id!==cat||!isStaff()||!permitted())return prevSemester(c,unit,semester);
+ app.innerHTML=asHeading(c,modeTitle(c,'unit'),c.name+' · Global Success 3','unit')+'<div class="panel" id="gs3Loading" role="status">Đang tải danh mục Học kỳ '+(semester===2?'II':'I')+'…</div>';
+ const anchor=app.querySelector('#gs3Loading');try{if(unit)await load(unit);else await loadAll(semester);if(!anchor.isConnected||!isStaff()||!permitted())return;prevSemester(c,unit,semester);
  if(unit&&metadata[unit]){const ms=metadata[unit].tasks.filter(t=>!t.questions.length);if(ms.length){app.insertAdjacentHTML('beforeend','<section class="panel" data-protected-material><h3>Phần giáo viên đánh giá</h3><p>Không tính vào điểm tự chấm để tránh chấm oan.</p>'+ms.map(t=>'<button class="btn light" data-gs3-manual="'+esc(t.id)+'">'+esc(t.name)+'</button>').join(' ')+'</section>');app.querySelectorAll('[data-gs3-manual]').forEach(b=>b.onclick=()=>manual(c,unit,b.dataset.gs3Manual))}}
- }catch(e){if(anchor.isConnected){anchor.textContent='Chưa tải được kho riêng: '+e.message;const b=document.createElement('button');b.className='btn light';b.textContent='Thử lại';b.onclick=()=>gs3SemesterCatalog(c,unit);anchor.append(b)}}
+ }catch(e){if(anchor.isConnected){anchor.textContent='Chưa tải được kho riêng: '+e.message;const b=document.createElement('button');b.className='btn light';b.textContent='Thử lại';b.onclick=()=>gs3SemesterCatalog(c,unit,semester);anchor.append(b)}}
 };
 function panel(){
  if(!isAdmin()||app.querySelector('#gs3Import')||!NUMBERS.length)return;
- app.insertAdjacentHTML('beforeend','<section class="panel" id="gs3Import"><h3>Đồng bộ kho Global Success 3 · Học kỳ I</h3><p>Chỉ quản trị viên nhập gói đã đối chiếu. Không ghi đè học liệu, quyền hoặc điểm cũ.</p><label class="field">Gói riêng JSON<input type="file" id="gs3Files" multiple accept=".json,application/json"></label><button class="btn yellow" type="button" id="gs3Sync" disabled>Đồng bộ Global Success 3</button> <button class="btn light" type="button" id="gs3Check">Kiểm tra kho riêng Global Success 3</button><p id="gs3Status" role="status"></p></section>');
+ app.insertAdjacentHTML('beforeend','<section class="panel" id="gs3Import"><h3>Đồng bộ kho Global Success 3 · Học kỳ I và II</h3><p>Chỉ quản trị viên nhập gói đã đối chiếu. Không ghi đè học liệu, quyền hoặc điểm cũ.</p><label class="field">Gói riêng JSON<input type="file" id="gs3Files" multiple accept=".json,application/json"></label><button class="btn yellow" type="button" id="gs3Sync" disabled>Đồng bộ Global Success 3</button> <button class="btn light" type="button" id="gs3Check">Kiểm tra kho riêng Global Success 3</button><p id="gs3Status" role="status"></p></section>');
  const p=app.querySelector('#gs3Import'),f=p.querySelector('#gs3Files'),b=p.querySelector('#gs3Sync'),v=p.querySelector('#gs3Check'),s=p.querySelector('#gs3Status'),report=x=>s.textContent=x;
  f.onchange=()=>{b.disabled=!f.files?.length;report(f.files?.length+' tệp sẵn sàng.')};
  const busy=x=>{v.disabled=f.disabled=x;b.disabled=x||!f.files?.length};
