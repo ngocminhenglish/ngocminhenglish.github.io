@@ -11,7 +11,7 @@ async function digest(x){return [...new Uint8Array(await crypto.subtle.digest('S
 function catOf(e){
  if(personal)return 'grade'+(Number(e.book)+1);
  if(e.book===1)return 'starters';if(e.book===3)return 'movers';if(e.book===4)return 'flyers';
- if(e.book===2){const m=String(e.id).match(/^as2-(\d+)-/);return m?(+m[1]<=5?'starters':'movers'):null;}return null;
+ if(e.book===2){if(e.id==='as2-mid-test')return 'starters';if(e.id==='as2-end-test')return 'movers';const m=String(e.id).match(/^as2-(\d+)-/);return m?(+m[1]<=5?'starters':'movers'):null;}return null;
 }
 function scope(){
  return isAdmin()?catsAD:catsAD.filter(cat=>cloud.classes.some(c=>c.active&&!c.archived&&canManage(c.id)&&catForProgram(c.program)===cat));
