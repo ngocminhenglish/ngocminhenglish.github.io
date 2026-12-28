@@ -3486,9 +3486,13 @@ function catalog(){
 }
 function assetKey(word){const index=window.AS_FLASH_INDEX||{},lower=word.toLowerCase();return index[word]?word:index[lower]?lower:Object.keys(index).find(k=>k.toLowerCase()===lower)}
 async function asset(c){const key=assetKey(c.word);return key?asGetAsset(key).catch(()=>({})):{}}
-const posText=p=>({n:'danh từ',v:'động từ',adj:'tính từ',adv:'trạng từ',prep:'giới từ',pron:'đại từ',det:'từ hạn định',conj:'liên từ',num:'số từ',ord:'số thứ tự','proper n.':'danh từ riêng','n. phr.':'cụm danh từ',expr:'cụm từ',interj:'thán từ'}[p]||p);
+const posText=p=>{const labels={n:'danh từ',v:'động từ',adj:'tính từ',adv:'trạng từ',prep:'giới từ',pron:'đại từ',det:'từ hạn định',conj:'liên từ',num:'số từ',ord:'số thứ tự','proper n.':'danh từ riêng','n. phr.':'cụm danh từ','n.pl':'danh từ số nhiều','phr.v':'cụm động từ',expr:'cụm từ','expr.':'cụm từ',interj:'thán từ',modal:'động từ khuyết thiếu',phr:'cụm từ'};return p.replace(/ \(US\)$/,'').split(/[\/,]/).map(x=>labels[x.trim()]).filter(Boolean).join(' / ')};
 const dictLink=c=>typeof c.dictionary==='string'&&c.dictionary.startsWith('https://dictionary.cambridge.org/')?c.dictionary:'https://dictionary.cambridge.org/dictionary/english/'+encodeURIComponent(c.word.toLowerCase().replace(/ /g,'-'));
 async function picture(c,box,credit){
+ const topicTitle=bundle?.topics[topic]?.title,k=c.word.toLowerCase();
+ // Avoid food illustrations for animal words; use the inspected chicken/hen picture from the same source PDF.
+ if(topicTitle==='Animals'&&k==='chicken'){const hen=bundle.topics[topic].cards.find(x=>x.word.toLowerCase()==='hen');c={...c,picture:hen?.picture,academyPic:false,emoji:hen?.picture?undefined:'🐔'}}
+ if((topicTitle==='Animals'&&['puppy','kitten','kitty','crocodile'].includes(k))||(topicTitle==='Family'&&k==='wife'))c={...c,picture:undefined,academyPic:false,emoji:undefined};
  const image=(src,alt)=>{const img=add('img','wl-picture');img.alt=alt;img.src=src;img.onerror=()=>img.remove();box.append(img);return img};
  if(c.picture){image(c.picture,c.vi);return}
  if(c.color&&/^#[0-9a-f]{3,8}$/i.test(c.color)){const b=add('span','wl-color');b.style.background=c.color;box.append(b);return}
@@ -3519,7 +3523,7 @@ function showCard(){
  stop();heading();if(!bundle||topic<0)return catalog();const t=bundle.topics[topic],c=t.cards[card];
  const top=add('div','wl-toolbar');top.append(button('‹ Tất cả chủ đề',catalog,'back'),add('strong','',t.title),add('span','muted',(card+1)+'/'+t.cards.length));app.append(top);
  const flip=button('',()=>{flipped=!flipped;showCard()},'wl-flip '+(flipped?'wl-back':'wl-front'));flip.setAttribute('aria-label',flipped?'Lật sang mặt tiếng Anh':'Lật sang mặt nghĩa tiếng Việt');
- const credit=add('p','wl-credit muted mini');if(flipped){const visual=add('div','wl-visual');flip.append(visual,add('strong','wl-meaning',c.vi),add('small','','Bấm để lật lại'));picture(c,visual,credit)}else{flip.append(add('strong','wl-word',c.word),add('span','wl-pos',c.pos+' · '+posText(c.pos)),add('span','wl-ipa',c.ipa),add('small','','Bấm để xem nghĩa'))}
+ const credit=add('p','wl-credit muted mini');if(flipped){const visual=add('div','wl-visual');flip.append(visual,add('strong','wl-meaning',c.vi),add('small','','Bấm để lật lại'));picture(c,visual,credit)}else{flip.append(add('strong','wl-word',c.word),add('span','wl-pos',c.pos+(posText(c.pos)?' · '+posText(c.pos):'')),add('span','wl-ipa',c.ipa),add('small','','Bấm để xem nghĩa'))}
  const panel=add('section','wl-study');panel.append(flip,credit);
  const foot=add('div','wl-toolbar'),status=add('p','muted mini'),audioCredit=add('p','wl-credit muted mini');const hear=button('🔊 Nghe phát âm',()=>play(c,status,audioCredit,hear),'btn yellow');
  const prev=button('← Trước',()=>move(-1)),next=button('Tiếp →',()=>move(1));prev.disabled=card===0;next.disabled=card===t.cards.length-1;foot.append(prev,hear,next);panel.append(foot,status,audioCredit);app.append(panel);
@@ -3626,9 +3630,11 @@ function catalog(){
 }
 function assetKey(word){const index=window.AS_FLASH_INDEX||{},lower=word.toLowerCase();return index[word]?word:index[lower]?lower:Object.keys(index).find(k=>k.toLowerCase()===lower)}
 async function asset(c){const key=assetKey(c.word);return key?asGetAsset(key).catch(()=>({})):{}}
-const posText=p=>({n:'danh từ',v:'động từ',adj:'tính từ',adv:'trạng từ',prep:'giới từ',pron:'đại từ',det:'từ hạn định',conj:'liên từ',num:'số từ',ord:'số thứ tự','proper n.':'danh từ riêng','n. phr.':'cụm danh từ',expr:'cụm từ',interj:'thán từ'}[p]||p);
+const posText=p=>{const labels={n:'danh từ',v:'động từ',adj:'tính từ',adv:'trạng từ',prep:'giới từ',pron:'đại từ',det:'từ hạn định',conj:'liên từ',num:'số từ',ord:'số thứ tự','proper n.':'danh từ riêng','n. phr.':'cụm danh từ','n.pl':'danh từ số nhiều','phr.v':'cụm động từ',expr:'cụm từ','expr.':'cụm từ',interj:'thán từ',modal:'động từ khuyết thiếu',phr:'cụm từ'};return p.replace(/ \(US\)$/,'').split(/[\/,]/).map(x=>labels[x.trim()]).filter(Boolean).join(' / ')};
 const dictLink=c=>typeof c.dictionary==='string'&&c.dictionary.startsWith('https://dictionary.cambridge.org/')?c.dictionary:'https://dictionary.cambridge.org/dictionary/english/'+encodeURIComponent(c.word.toLowerCase().replace(/ /g,'-'));
 async function picture(c,box,credit){
+ // A mother illustration cannot identify the marital relationship; leave a text-only back for wife.
+ if(bundle?.topics[topic]?.title==='Family & people'&&c.word.toLowerCase()==='wife')c={...c,picture:undefined,academyPic:false,emoji:undefined};
  const image=(src,alt)=>{const img=add('img','wl-picture');img.alt=alt;img.src=src;img.onerror=()=>img.remove();box.append(img);return img};
  if(c.picture){image(c.picture,c.vi);return}
  if(c.color&&/^#[0-9a-f]{3,8}$/i.test(c.color)){const b=add('span','wl-color');b.style.background=c.color;box.append(b);return}
@@ -3659,7 +3665,7 @@ function showCard(){
  stop();heading();if(!bundle||topic<0)return catalog();const t=bundle.topics[topic],c=t.cards[card];
  const top=add('div','wl-toolbar');top.append(button('‹ Tất cả chủ đề',catalog,'back'),add('strong','',t.title),add('span','muted',(card+1)+'/'+t.cards.length));app.append(top);
  const flip=button('',()=>{flipped=!flipped;showCard()},'wl-flip '+(flipped?'wl-back':'wl-front'));flip.setAttribute('aria-label',flipped?'Lật sang mặt tiếng Anh':'Lật sang mặt nghĩa tiếng Việt');
- const credit=add('p','wl-credit muted mini');if(flipped){const visual=add('div','wl-visual');flip.append(visual,add('strong','wl-meaning',c.vi),add('small','','Bấm để lật lại'));picture(c,visual,credit)}else{flip.append(add('strong','wl-word',c.word),add('span','wl-pos',c.pos+' · '+posText(c.pos)),add('span','wl-ipa',c.ipa),add('small','','Bấm để xem nghĩa'))}
+ const credit=add('p','wl-credit muted mini');if(flipped){const visual=add('div','wl-visual');flip.append(visual,add('strong','wl-meaning',c.vi),add('small','','Bấm để lật lại'));picture(c,visual,credit)}else{flip.append(add('strong','wl-word',c.word),add('span','wl-pos',c.pos+(posText(c.pos)?' · '+posText(c.pos):'')),add('span','wl-ipa',c.ipa),add('small','','Bấm để xem nghĩa'))}
  const panel=add('section','wl-study');panel.append(flip,credit);
  const foot=add('div','wl-toolbar'),status=add('p','muted mini'),audioCredit=add('p','wl-credit muted mini');const hear=button('🔊 Nghe phát âm',()=>play(c,status,audioCredit,hear),'btn yellow');
  const prev=button('← Trước',()=>move(-1)),next=button('Tiếp →',()=>move(1));prev.disabled=card===0;next.disabled=card===t.cards.length-1;foot.append(prev,hear,next);panel.append(foot,status,audioCredit);app.append(panel);
