@@ -249,8 +249,8 @@ let selectedCourse='all',selectedMode='unit',vocabIndex=0,vocabOpen=false;
 const TEST_MODE={id:"test",label:"Unit Tests",hint:"Bài kiểm tra và worksheet Vocabulary theo Unit",tint:"#e1f1ec",accent:"#19684e"};
 const primaryUnitFolders=cat=>['grade2','grade3','grade4','grade5'].includes(cat);
 const newPrimaryUnitFolders=cat=>['grade4','grade5'].includes(cat);
-function modesFor(c){if(c.id==='grade9')return [...MODES.map(m=>({...m,hint:{unit:'Phiếu tương tác · có bài nghe',vocab:'Flashcards theo Unit · phát âm',grammar:'Lý thuyết và ví dụ theo Unit'}[m.id]})),{id:'grammarTopics',label:'25 chuyên đề ngữ pháp',hint:'Lý thuyết và worksheet theo chuyên đề',tint:'#E4D6C5',accent:'#486447'}];if(primaryUnitFolders(c.id))return [{...MODES[0],hint:'Worksheet luyện tập theo Unit'},...(c.id==='grade3'?[{...MODES[0],id:'gs3',label:'Bài tập bổ trợ theo từng Unit Global Success',hint:'Global Success 3 · Học kỳ I và II'}]:[]), {...TEST_MODE,hint:'Bài kiểm tra sau mỗi Unit'}, {...MODES[1],hint:'Học từ vựng bằng Flashcards'}, {...MODES[2],hint:'Lý thuyết và chuyên đề bổ sung'}];if(c.id==="grade9"||c.id==="grade8"||c.id==="grade7"||c.id==="grade6")return MODES.map(m=>({...m,hint:{unit:"Phiếu tương tác · có bài nghe",vocab:"Flashcards theo Unit · phát âm",grammar:"Lý thuyết và ví dụ theo Unit"}[m.id]}));return c.id==='grade1'?MODES.map(m=>m.id==='vocab'?{...m,hint:'Oxford Phonics World 1 · Flashcards'}:m.id==='grammar'?{...m,hint:'Oxford Phonics World 1 · Test có audio',tint:TEST_MODE.tint,accent:TEST_MODE.accent}:m):MODES}
-function modeTitle(c,m){if(c.id==='grade3'&&m==='gs3')return 'Bài tập bổ trợ theo từng Unit Global Success';if(c.id==='grade9'&&m==='grammarTopics')return '25 chuyên đề ngữ pháp';if(m==='as1')return 'Academy Stars 1';if(m==='as2')return 'Academy Stars 2';if(c.id==="grade9"||c.id==="grade8"||c.id==="grade7"||c.id==="grade6")return {unit:"Bài tập theo từng Unit",vocab:"Từ vựng theo từng Unit",grammar:"Lý thuyết ngữ pháp"}[m]||m;if(c.id==='grade1'&&m==='grammar')return 'Test';if(primaryUnitFolders(c.id)&&m==='unit')return 'Worksheet theo từng Unit';
+function modesFor(c){if(c.id==='grade9')return [...MODES.map(m=>({...m,hint:{unit:'Phiếu tương tác · có bài nghe',vocab:'Flashcards theo Unit · phát âm',grammar:'Lý thuyết và ví dụ theo Unit'}[m.id]})),{id:'grammarTopics',label:'25 chuyên đề ngữ pháp',hint:'Lý thuyết và worksheet theo chuyên đề',tint:'#E4D6C5',accent:'#486447'}];if(primaryUnitFolders(c.id))return [{...MODES[0],hint:'Worksheet luyện tập theo Unit'},...(c.id==='grade3'?[{...MODES[0],id:'gs3',label:'Bài tập bổ trợ theo từng Unit Global Success',hint:'Global Success 3 · Học kỳ I và II'}]:[]), ...(c.id==='grade3'?[]:[{...TEST_MODE,hint:'Bài kiểm tra sau mỗi Unit'}]), {...MODES[1],hint:'Học từ vựng bằng Flashcards'}, {...MODES[2],hint:'Lý thuyết và chuyên đề bổ sung'}];if(c.id==="grade9"||c.id==="grade8"||c.id==="grade7"||c.id==="grade6")return MODES.map(m=>({...m,hint:{unit:"Phiếu tương tác · có bài nghe",vocab:"Flashcards theo Unit · phát âm",grammar:"Lý thuyết và ví dụ theo Unit"}[m.id]}));return c.id==='grade1'?MODES.map(m=>m.id==='vocab'?{...m,hint:'Oxford Phonics World 1 · Flashcards'}:m.id==='grammar'?{...m,hint:'Oxford Phonics World 1 · Test có audio',tint:TEST_MODE.tint,accent:TEST_MODE.accent}:m):MODES}
+function modeTitle(c,m){if(c.id==='grade3'&&m==='unit')return 'Worksheet bổ sung lớp 3';if(c.id==='grade3'&&m==='gs3')return 'Bài tập bổ trợ theo từng Unit Global Success';if(c.id==='grade9'&&m==='grammarTopics')return '25 chuyên đề ngữ pháp';if(m==='as1')return 'Academy Stars 1';if(m==='as2')return 'Academy Stars 2';if(c.id==="grade9"||c.id==="grade8"||c.id==="grade7"||c.id==="grade6")return {unit:"Bài tập theo từng Unit",vocab:"Từ vựng theo từng Unit",grammar:"Lý thuyết ngữ pháp"}[m]||m;if(c.id==='grade1'&&m==='grammar')return 'Test';if(primaryUnitFolders(c.id)&&m==='unit')return 'Worksheet theo từng Unit';
  if(m==="test")return "Unit Tests";if(m==="sounds")return "Sounds and Letters";
  if(m==='unit'&&['starters','movers','flyers'].includes(c.id))return 'Luyện đề '+c.name;
  if(m==='unit'&&c.id==='grammar')return 'Bài tập tổng hợp';
@@ -3077,7 +3077,7 @@ const as4AccountBase=account;account=function(){as4AccountBase();if(isAdmin()&&P
   {id:'flyers',name:'Flyers',book:'as4',source:'grade5',title:'Academy Stars 4',tint:'#E6D4D5',accent:'#803E49',symbol:'FL'}
  ];
  const byLevel=id=>levels.find(x=>x.id===id),bySource=id=>levels.find(x=>x.source===id);
- const partTitle=p=>p==='test'?'Unit Tests':'Worksheets';
+ const partTitle=p=>p==='test'?'Tests theo từng Unit':'Worksheets theo từng Unit';
  const titleFor=(l,p)=>l.title+' · '+partTitle(p);
  const canRead=l=>!!l&&isStaff()&&canProgram(l.source);
  const books=(l,part)=>asBookItems(l.source,l.book).filter(w=>part==='test'?isUnitTest(w):!isUnitTest(w));
@@ -3097,7 +3097,7 @@ const as4AccountBase=account;account=function(){as4AccountBase();if(isAdmin()&&P
    return old;
   }
   const q=libraryText(query.trim());
-  const matches=l=>!q||libraryText(l.name+' '+l.title+' Worksheets Unit Tests').includes(q);
+  const matches=l=>!q||libraryText(l.name+' '+l.title+' Worksheets Unit Tests '+partTitle('worksheet')+' '+partTitle('test')).includes(q);
   const choice=byLevel(selectedCourse);
   if(!choice){
    const shown=levels.filter(matches);
@@ -3121,11 +3121,13 @@ const as4AccountBase=account;account=function(){as4AccountBase();if(isAdmin()&&P
  const previousSection=asSectionCatalog;
  asSectionCatalog=function(c,part='worksheet'){
   const l=bySource(c.id);if(!l)return previousSection(c,part);
+  // The obsolete Grade 3 test entry is retired; legacy navigation opens Cambridge / Starters instead.
+  if(c.id==='grade3'&&part==='test')return open(l.id,'test');
   const render=(u='')=>{
    if(current!=='category'||courseId!==c.id||!isStaff()||!canProgram(c.id))return;
    const groups=asGroups(nonAcademyRows(c,part)),list=groups.find(([name])=>name===u)?.[1]||[];
-   app.innerHTML=asHeading(c,part==='test'?'Unit Tests':'Worksheet theo từng Unit',c.name,part==='test'?'test':'unit')+
-   '<div class="actions"><button type="button" class="btn light" data-academy-open="'+esc(l.id+'|'+part)+'">'+esc(l.title+' → '+l.name)+'</button></div>'+
+   app.innerHTML=asHeading(c,part==='test'?'Unit Tests':modeTitle(c,'unit'),c.name,part==='test'?'test':'unit')+
+   (c.id==='grade3'?'':'<div class="actions"><button type="button" class="btn light" data-academy-open="'+esc(l.id+'|'+part)+'">'+esc(l.title+' → '+l.name)+'</button></div>')+
    (u?'<nav class="as-breadcrumb"><button type="button" data-academy-grade-root>‹ Tất cả Unit</button><span>›</span><strong>'+esc(u)+'</strong></nav>'+asAssignmentList(c,list):groups.length?'<div class="as-folder-grid">'+groups.map(([name,items])=>btn('data-academy-grade-unit',name,name,items.length+' bài',part)).join('')+'</div>':'<div class="panel empty"><p>Chưa có bài bổ sung trong mục này. '+esc(l.title)+' đã được chuyển sang thư viện Cambridge.</p></div>');
    app.querySelector('[data-academy-grade-root]')?.addEventListener('click',()=>render());
    app.querySelectorAll('[data-academy-grade-unit]').forEach(b=>b.onclick=()=>render(b.dataset.academyGradeUnit));
