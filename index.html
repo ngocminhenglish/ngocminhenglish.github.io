@@ -3050,4 +3050,76 @@ const as4AccountBase=account;account=function(){as4AccountBase();if(isAdmin()&&P
 <script src="global-success3-live.js?v=20261227-gs3hk2"></script>
 <script src="academy-activity-digital.js?v=20261228-ref2"></script>
 <script src="academy-digitized-store.js?v=20261227-dig1"></script>
+<script>
+/* Worksheet UX: keep the original exercise context next to answers. No data/rules changes. */
+(()=>{
+'use strict';
+const root=document.getElementById('app');
+if(!root||document.getElementById('worksheet-ux-style'))return;
+const css=document.createElement('style');css.id='worksheet-ux-style';
+css.textContent=`
+.ws-reference{margin:.55rem 0 .75rem;padding:.45rem .65rem;border:1px solid #c9d6dd;border-radius:9px;background:#f7fafb;color:#24495b;font-size:.95rem;line-height:1.5}
+.ws-reference summary{cursor:pointer;font-weight:700;padding:.3rem 0;min-height:32px}
+.ws-reference-body{margin:.5rem 0;color:#26363c;overflow-wrap:anywhere;white-space:normal}
+.ws-reference-body img{display:block;width:100%;height:auto;max-height:none;object-fit:contain;margin:.4rem auto;border-radius:4px}
+.ws-reference-body .g6-passage,.ws-reference-body .g69-passage{margin:0;padding:.65rem}
+.ws-jump{display:block;margin:.45rem 0;min-height:40px;padding:.5rem .75rem;border:1px solid #b7ced9;border-radius:8px;background:#f7fafb;color:#24495b;font-weight:700;cursor:pointer}
+.ws-media-error{color:#8b302b;background:#fff3ee;border:1px solid #e5bbae;padding:.65rem;border-radius:8px;margin:.5rem 0}
+.ws-review-item{border:1px solid #d5dce0;border-left:5px solid #698d77;border-radius:8px;padding:.8rem;margin:.7rem 0;overflow-wrap:anywhere;white-space:normal}
+.ws-review-item.wrong{border-left-color:#b94d4d}.ws-review-item.manual{border-left-color:#ba8a35}
+.ws-review-item p{margin:.25rem 0;white-space:pre-wrap}
+@media(max-width:700px){.ws-reference{font-size:1rem}.ws-reference summary{min-height:42px}.ws-reference-body img{width:100%;max-width:100%}.ws-jump{min-height:44px}.ws-review-item{padding:.65rem}}
+`;document.head.append(css);
+const make=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e};
+const button=(label,handler)=>{const b=make('button','ws-jump',label);b.type='button';b.addEventListener('click',handler);return b};
+const references=(label,render)=>{const d=make('details','ws-reference');d.append(make('summary','',label));const body=make('div','ws-reference-body');d.append(body);d.addEventListener('toggle',()=>{if(!d.open)return;const scope=d.closest('.test-responses,.quiz-main')||root;scope.querySelectorAll('details.ws-reference[open]').forEach(x=>{if(x!==d)x.open=false});if(!body.hasChildNodes())render(body)});return d};
+const picture=(source,body)=>{function draw(){if(!body.isConnected)return;body.replaceChildren();if(!source.complete||!source.naturalWidth||source.hidden){body.append(make('p','','Đang tải hình đề. Nếu chưa thấy hình, hãy thử lại ở hình chính.'));return}const img=make('img');img.alt=source.alt||'Hình đề';img.draggable=false;img.src=source.currentSrc||source.src;body.append(img)}draw();if(!source.complete||!source.naturalWidth||source.hidden){source.addEventListener('load',draw,{once:true});source.addEventListener('error',()=>{if(body.isConnected)body.replaceChildren(make('p','ws-media-error','Không tải được hình đề. Hãy thử lại ở hình chính.'))},{once:true})}};
+function enhanceWorkbook(grid){
+ if(grid.dataset.wsUx)return;const main=grid.querySelector('#wbFigure');if(!main)return;grid.dataset.wsUx='1';
+ grid.querySelectorAll('.test-responses .test-question').forEach(row=>{
+  const status=row.querySelector('[data-g1-status]');
+  if(status){if(!grid.querySelector('[data-g1-tick="'+status.dataset.g1Status+'"]:not(:disabled)'))return;row.append(button('Đến ô chọn trên hình',()=>{const target=grid.querySelector('[data-g1-tick="'+status.dataset.g1Status+'"]');if(target&&!target.closest('[hidden]')){target.scrollIntoView({block:'center',inline:'nearest'});target.focus({preventScroll:true})}else main.scrollIntoView({block:'center'})}));return}
+  if(!row.querySelector('input,select,textarea,button[data-g1-opt]'))return;
+  const d=references('Xem hình đề ngay tại câu này',body=>picture(main,body));
+  // Keep disclosure outside label elements so it never changes an answer.
+  if(row.tagName==='LABEL')row.before(d);else{const heading=row.querySelector('strong');if(heading)heading.after(d);else row.prepend(d)}
+ });
+ // Older image worksheets must not be checked before their prompt has loaded.
+ if(!grid.classList.contains('g1-direct-grid')){
+  const check=grid.querySelector('#check');
+  if(check){const ready=()=>!main.hidden&&main.complete&&main.naturalWidth>0;const refresh=()=>{if(!check.isConnected)return;if(!ready())check.disabled=true;else if(typeof draft!=='undefined'&&draft?.answers?.[station])check.disabled=draft.answers[station].some(a=>!String(a).trim())};
+   check.addEventListener('click',e=>{if(!ready()){e.preventDefault();e.stopImmediatePropagation()}},true);
+   grid.addEventListener('input',refresh);grid.addEventListener('change',refresh);main.addEventListener('load',refresh);main.addEventListener('error',refresh);refresh();
+  }
+ }
+}
+function enhanceSecondary(panel){
+ if(panel.dataset.wsUx)return;panel.dataset.wsUx='1';
+ const shared=Array.from(panel.children).filter(e=>e.matches('.g6-passage,.g69-passage,.v2-exercise-image,.g69-image'));
+ const audio=panel.querySelector('audio');
+ panel.querySelectorAll(':scope > .question').forEach(row=>{
+  const p=row.querySelector('p');if(!p)return;
+  if(shared.length){const label=shared.some(e=>e.matches('.g6-passage,.g69-passage'))?'Xem lại đoạn đọc / dữ kiện':'Xem lại hình đề';p.after(references(label,body=>shared.forEach(e=>{const clone=e.cloneNode(true);clone.querySelectorAll('[id]').forEach(x=>x.removeAttribute('id'));clone.removeAttribute('id');clone.querySelectorAll('img').forEach(x=>{x.draggable=false;x.loading='lazy'});body.append(clone)})))}
+  if(audio)row.append(button('Về audio bài nghe',()=>{audio.scrollIntoView({block:'center'});audio.focus({preventScroll:true})}));
+ });
+ if(audio){const show=()=>{if(!audio.isConnected||audio.parentElement.querySelector('.ws-media-error'))return;const warn=make('div','ws-media-error','Không phát được audio. Thử tải lại trước khi tiếp tục.');warn.append(button('Thử lại audio',()=>{warn.remove();audio.load()}));audio.after(warn)};audio.addEventListener('error',show);if(audio.error)show()}
+}
+function enhance(){
+ const grid=root.querySelector('.wb-grid');if(grid)enhanceWorkbook(grid);
+ const panel=root.querySelector('.quiz-main');if(panel&&(panel.matches('.v2-quiz')||panel.querySelector('#g69Progress,.g6-listening,.g6-passage,.g69-passage')))enhanceSecondary(panel);
+ const list=root.querySelector('.intro #begin ul');
+ if(list&&typeof isV2==='function'&&typeof active!=='undefined'&&isV2(active)&&!list.dataset.wsUx){
+  list.dataset.wsUx='1';list.replaceChildren(...['Hoàn thành tất cả câu hỏi trước khi nộp bài.','Có thể sửa câu trả lời trước khi nộp.','Sau khi nộp, hệ thống hiển thị đáp án của các câu tự chấm; câu cần chấm tay sẽ chuyển đến giáo viên.'].map(t=>make('li','',t)));
+ }
+ const success=root.querySelector('.success');
+ if(success&&typeof lastResult!=='undefined'&&lastResult?.detail?.some(q=>q.manual===true)&&!Array.from(root.querySelectorAll('h2')).some(e=>e.textContent.trim()==='Chi tiết đáp án')){
+  const r=lastResult,section=make('section','panel');section.append(make('h2','','Chi tiết đáp án'));
+  if(r.preview)section.append(make('p','notice','Bản xem thử; không lưu kết quả vào lớp.'));
+  r.detail.forEach((q,j)=>{const state=q.manual?'manual':q.correct?'correct':'wrong';const item=make('article','ws-review-item '+state);item.append(make('strong','', 'Câu '+(j+1)+' · '+(q.manual?'Chờ giáo viên chấm':q.correct?'✓ Đúng':'✗ Sai')),make('p','',q.question||''),make('p','','Em trả lời: '+(q.answer||'—')),make('p','',(q.manual?'Hướng dẫn chấm: ':'Đáp án đúng: ')+(q.expected||'Giáo viên kiểm tra')));section.append(item)});root.append(section);
+ }
+}
+let queued=false;const schedule=()=>{if(queued)return;queued=true;queueMicrotask(()=>{queued=false;try{enhance()}catch(e){console.warn('Worksheet display:',e.message)}})};
+new MutationObserver(schedule).observe(root,{childList:true});schedule();
+})();
+</script>
 </body></html>
