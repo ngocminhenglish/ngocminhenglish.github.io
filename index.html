@@ -1374,7 +1374,7 @@ route=function(page){
  if(page!=='quiz')app.classList.remove('exam-protected');
  if(page==='history'||page==='report'){if(!isStaff()){if(isStudent())page='myAssignments';else page='studentLogin';}}
  if(page==='myAssignments'&&!isStudent())page='studentLogin';
- if(['intro','quiz','flashcards'].includes(page)&&active&&!isStaff()&&(!isStudent()||!canProgram(active.cat)||(!active.assigned&&isTask(active)))){page=isStudent()?'myAssignments':'studentLogin';}
+ if(['intro','quiz','flashcards'].includes(page)&&active&&!isStaff()&&(!isStudent()||(active.assigned?(!assignedStudentAccess(active)||page==='flashcards'):(!canProgram(active.cat)||isTask(active))))){page=isStudent()?'myAssignments':'studentLogin';}
  return routeOriginal(page);
 };
 document.addEventListener('click',e=>{
@@ -1461,9 +1461,13 @@ async function myAssignments(){
   app.querySelectorAll('[data-open-assigned]').forEach(b=>b.onclick=()=>openAssigned(mem.classId,b.dataset.openAssigned));
  }catch(e){console.error(e);if(current==='myAssignments')document.querySelector('#myTasks').textContent='Chưa tải được bài. Vui lòng kiểm tra quyền hoặc thử lại.';}
 }
+// The assignment belongs to the receiving class; the worksheet retains its source curriculum.
 function assignmentPayload(a){
- if(a.payload){const w=JSON.parse(a.payload);return {...w,title:a.title,unit:a.unit,cat:a.cat,className:a.className,dueAt:a.dueAt??null};}
- return a;
+ if(a.payload){const w=JSON.parse(a.payload);return {...w,title:a.title,unit:a.unit,cat:cats.some(c=>c.id===w.cat)?w.cat:a.cat,classCat:a.cat,className:a.className,dueAt:a.dueAt??null};}
+ return {...a,classCat:a.cat};
+}
+function assignedStudentAccess(w){
+ return isStudent()&&w?.assigned&&!w.preview&&w.cid===enrollment.classId&&w.classCat===enrollment.cat;
 }
 openAssigned=async function(cid,aid,preview=false){
  if(!validId(cid)||!validId(aid))return toast('Link bài tập không hợp lệ.');
@@ -1576,11 +1580,12 @@ submit=async function(){
  return submitOriginal();
 };
 function buildAssignmentRecord(w,cid){
- const c=getClass(cid);if(!c||!c.active||c.archived||!canManage(cid)||catForProgram(c.program)!==w.cat)throw Error('Chỉ giao bài của chương trình đúng lớp');
+ const c=getClass(cid),targetCat=c&&catForProgram(c.program);
+ if(!c||!c.active||c.archived||!canManage(cid)||!targetCat||!isStaff()||!canProgram(w.cat))throw Error('Không có quyền đối với kho học liệu hoặc lớp nhận bài.');
  if(!numQ(w)||numQ(w)>600)throw Error('Bài quá dài hoặc không có câu tự chấm');
  const payload=JSON.stringify(attachArt(w));
  if(new TextEncoder().encode(payload).length>650000)throw Error('Bài quá lớn; chia thành phần nhỏ trước khi giao.');
- return {title:w.title.slice(0,200),unit:(worksheetIsVersioned(w)&&!String(w.id||'').startsWith('local-')?'Phiên bản '+worksheetVersion(w)+' · '+String(w.unit||''):String(w.unit||'')).slice(0,200),cat:w.cat,payload,total:numQ(w),className:c.name,active:true,createdAt:api.serverTimestamp(),createdBy:cloud.user.uid};
+ return {title:w.title.slice(0,200),unit:(worksheetIsVersioned(w)&&!String(w.id||'').startsWith('local-')?'Phiên bản '+worksheetVersion(w)+' · '+String(w.unit||''):String(w.unit||'')).slice(0,200),cat:targetCat,payload,total:numQ(w),className:c.name,active:true,createdAt:api.serverTimestamp(),createdBy:cloud.user.uid};
 }
 publishAssignment=async function(w,cid){return api.addDoc(api.collection(db,'classes',cid,'assignments'),buildAssignmentRecord(w,cid));};
 classDetail=function(){
@@ -1592,7 +1597,7 @@ classDetail=function(){
   }
  }
 
- // Only the active class's curriculum is loaded or listed by this picker.
+ // Default to the receiving class's curriculum; staff may choose another authorized source.
  const form=document.querySelector('#assignSeed');if(form)mountClassAssignmentPicker(form,c);
 
  app.querySelectorAll('[data-response]').forEach(b=>{
@@ -1848,20 +1853,22 @@ async function bulkPublishAssignments(rows,cid,deadline){
  return {done,total:entries.length};
 }
 function mountClassAssignmentPicker(form,c){
- const cat=catForProgram(c.program);
+ const targetCat=catForProgram(c.program),catalogs=cats.filter(p=>canProgram(p.id));
  form.className='class-assignment-picker';
- form.innerHTML='<div class="assignment-source-title"><strong>Giao bài theo Unit</strong><span class="muted mini">'+esc(c.program)+' · '+esc(c.name)+'</span></div><div class="form-grid assignment-filter-grid"><label class="field">Nguồn<select id="assignSource" disabled><option>Đang tải…</option></select></label><label class="field">Unit / Review<select id="assignUnit" disabled><option>Tất cả Unit</option></select></label><label class="field">Tìm bài tập<input id="assignSearch" type="search" placeholder="Tên bài, kỹ năng…" disabled></label></div><div class="bulk-pick-toolbar"><label class="bulk-check"><input id="assignAll" type="checkbox" disabled> Chọn tất cả bài đang hiển thị</label><button type="button" class="btn light small" id="assignClear" disabled>Bỏ chọn tất cả</button></div><div id="assignChoices" class="bulk-choices" aria-label="Danh sách bài tập"><p class="muted">Đang tải bài của lớp…</p></div><div class="assignment-picker-footer"><span class="muted mini" id="assignCount" role="status">Chưa chọn bài</span><button class="btn yellow" type="submit" disabled>Giao bài đã chọn</button></div>';
+ form.innerHTML='<div class="assignment-source-title"><strong>Giao bài theo Unit</strong><span class="muted mini">'+esc(c.program)+' · '+esc(c.name)+'</span></div><div class="form-grid assignment-filter-grid"><label class="field">Kho học liệu<select id="assignCurriculum">'+catalogs.map(p=>'<option value="'+esc(p.id)+'" '+(p.id===targetCat?'selected':'')+'>'+esc(p.name)+(p.id===targetCat?' (lớp nhận bài)':'')+'</option>').join('')+'</select></label><label class="field">Nguồn<select id="assignSource" disabled><option>Đang tải…</option></select></label><label class="field">Unit / Review<select id="assignUnit" disabled><option>Tất cả Unit</option></select></label><label class="field">Tìm bài tập<input id="assignSearch" type="search" placeholder="Tên bài, kỹ năng…" disabled></label></div><div class="bulk-pick-toolbar"><label class="bulk-check"><input id="assignAll" type="checkbox" disabled> Chọn tất cả bài đang hiển thị</label><button type="button" class="btn light small" id="assignClear" disabled>Bỏ chọn tất cả</button></div><div id="assignChoices" class="bulk-choices" aria-label="Danh sách bài tập"><p class="muted">Đang tải bài của lớp…</p></div><div class="assignment-picker-footer"><span class="muted mini" id="assignCount" role="status">Chưa chọn bài</span><button class="btn yellow" type="submit" disabled>Giao bài đã chọn</button></div>';
  form.insertAdjacentHTML('afterbegin',deadlineField('assignDeadline')); 
- const source=form.querySelector('#assignSource'),unit=form.querySelector('#assignUnit'),search=form.querySelector('#assignSearch'),choices=form.querySelector('#assignChoices'),all=form.querySelector('#assignAll'),clear=form.querySelector('#assignClear'),go=form.querySelector('button[type=submit]'),status=form.querySelector('#assignCount');
+ const catalog=form.querySelector('#assignCurriculum'),source=form.querySelector('#assignSource'),unit=form.querySelector('#assignUnit'),search=form.querySelector('#assignSearch'),choices=form.querySelector('#assignChoices'),all=form.querySelector('#assignAll'),clear=form.querySelector('#assignClear'),go=form.querySelector('button[type=submit]'),status=form.querySelector('#assignCount');
  const access=()=>form.isConnected&&current==='classDetail'&&cloud.classId===c.id&&canManage(c.id)&&c.active&&!c.archived;
- let busy=false,shown=[],rows=[];const selected=new Set();
+ let busy=false,loading=false,loadEpoch=0,loadedCat='',shown=[],rows=[];const selected=new Set();
  const items=()=>[...choices.querySelectorAll('[data-bulk-pick]')];
  const refresh=()=>{
-  const controls=items();controls.forEach(b=>{b.checked=selected.has(b.value);b.disabled=busy||!access()});
-  for(const group of choices.querySelectorAll('[data-bulk-unit]')){bulkSetChecks(group,[...group.closest('.bulk-unit').querySelectorAll('[data-bulk-pick]')]);group.disabled=busy||!access()||group.disabled;}
-  bulkSetChecks(all,controls);all.disabled=busy||!access()||all.disabled;
-  clear.disabled=busy||!access()||!selected.size;go.disabled=busy||!access()||!selected.size;
-  status.textContent=selected.size+' bài đã chọn / '+shown.length+' bài hiển thị'+(busy?' · Đang giao…':'');
+  const unavailable=busy||loading||!access()||loadedCat!==catalog.value;
+  catalog.disabled=busy||!access();source.disabled=unit.disabled=search.disabled=unavailable;
+  const controls=items();controls.forEach(b=>{b.checked=selected.has(b.value);b.disabled=unavailable});
+  for(const group of choices.querySelectorAll('[data-bulk-unit]')){bulkSetChecks(group,[...group.closest('.bulk-unit').querySelectorAll('[data-bulk-pick]')]);group.disabled=unavailable||group.disabled;}
+  bulkSetChecks(all,controls);all.disabled=unavailable||all.disabled;
+  clear.disabled=unavailable||!selected.size;go.disabled=unavailable||!selected.size;
+  status.textContent=loading?'Đang tải kho học liệu…':selected.size+' bài đã chọn / '+shown.length+' bài hiển thị'+(busy?' · Đang giao…':'');
   go.textContent=selected.size?'Giao '+selected.size+' bài đã chọn':'Giao bài đã chọn';
  };
  const rebuildUnits=()=>{
@@ -1877,14 +1884,20 @@ function mountClassAssignmentPicker(form,c){
   refresh();
  };
  const loadRows=async()=>{
-  await bulkEnsureCatalog(cat);
-  if(!form.isConnected||cloud.classId!==c.id)return;
-  rows=availableAssignments(cat);
-  const seen=new Set();rows=rows.filter(w=>w.id&&!seen.has(String(w.id))&&seen.add(String(w.id)));
-  const types=[...new Set(rows.map(assignmentSource))],available=bulkSources(cat,types);
-  source.innerHTML='<option value="all">Tất cả bài của lớp</option>'+available.map(v=>'<option value="'+esc(v)+'">'+esc(assignmentSourceLabel(v))+'</option>').join('');
-  source.value=bulkDefaultSource(cat,available);source.disabled=unit.disabled=search.disabled=!access();rebuildUnits();draw();
+  const cat=catalog.value,epoch=++loadEpoch;loading=true;loadedCat='';selected.clear();rows=[];shown=[];unit.value='all';search.value='';
+  source.innerHTML='<option>Đang tải…</option>';choices.textContent='Đang tải kho học liệu…';refresh();
+  try{
+   if(!access()||!canProgram(cat))throw Error('Không có quyền đối với kho này.');
+   await bulkEnsureCatalog(cat);
+   if(epoch!==loadEpoch||!access()||catalog.value!==cat)return;
+   rows=availableAssignments(cat);
+   const seen=new Set();rows=rows.filter(w=>w.id&&!seen.has(String(w.id))&&seen.add(String(w.id)));
+   const types=[...new Set(rows.map(assignmentSource))],available=bulkSources(cat,types);
+   source.innerHTML='<option value="all">Tất cả bài trong kho đã chọn</option>'+available.map(v=>'<option value="'+esc(v)+'">'+esc(assignmentSourceLabel(v))+'</option>').join('');
+   source.value=bulkDefaultSource(cat,available);loadedCat=cat;loading=false;rebuildUnits();draw();
+  }catch(e){console.error(e);if(epoch===loadEpoch&&form.isConnected){loading=false;choices.textContent='Không tải được kho học liệu. Chọn lại kho hoặc kiểm tra quyền truy cập.';refresh();}}
  };
+ catalog.onchange=loadRows;
  source.onchange=()=>{selected.clear();rebuildUnits();draw()};
  unit.onchange=()=>{selected.clear();draw()};
  search.oninput=draw;
@@ -1892,18 +1905,18 @@ function mountClassAssignmentPicker(form,c){
  all.onchange=()=>{if(busy||!access())return;for(const b of items()){if(all.checked)selected.add(b.value);else selected.delete(b.value);}refresh();};
  clear.onclick=()=>{if(busy)return;selected.clear();refresh()};
  form.onsubmit=async e=>{
-  e.preventDefault();if(busy||!access())return;
-  const pending=shown.filter(w=>selected.has(String(w.id))&&w.cat===cat);
+  e.preventDefault();if(busy||loading||!access()||loadedCat!==catalog.value||!canProgram(loadedCat))return;
+  const pending=shown.filter(w=>selected.has(String(w.id))&&w.cat===loadedCat);
   if(!pending.length)return toast('Hãy chọn ít nhất một bài tập.');
   const units=[...new Set(pending.map(bulkUnitLabel))].join(', ');
   const deadline=readDeadline(form.querySelector('#assignDeadline').value);if(!deadline)return toast('Chọn hạn nộp ở tương lai (giờ Việt Nam).');
-  if(!confirm('Giao '+pending.length+' bài ('+units+') cho lớp '+c.name+'? Hạn: '+vnDeadline({dueAt:deadline})))return;
-  busy=true;source.disabled=unit.disabled=search.disabled=true;refresh();
+  if(!confirm('Giao '+pending.length+' bài ('+units+') từ kho '+(cats.find(p=>p.id===loadedCat)?.name||'')+' cho lớp '+c.name+'? Hạn: '+vnDeadline({dueAt:deadline})))return;
+  busy=true;refresh();
   try{const r=await bulkPublishAssignments(pending,c.id,deadline);
    if(r.error){console.error(r.error);alert('Đã giao '+r.done+'/'+r.total+' bài. Các bài còn lại chưa được giao. Kiểm tra danh sách trước khi thử lại.');}
    if(current==='classDetail'&&cloud.classId===c.id)await openClass(c.id);
    if(!r.error)toast('Đã giao '+r.done+' bài cho lớp '+c.name+'.');
-  }catch(err){console.error(err);alert('Chưa giao được bài: '+(err.message||'Kiểm tra kết nối.'));if(form.isConnected){busy=false;source.disabled=unit.disabled=search.disabled=!access();refresh();}}
+  }catch(err){console.error(err);alert('Chưa giao được bài: '+(err.message||'Kiểm tra kết nối.'));if(form.isConnected){busy=false;refresh();}}
  };
  loadRows().catch(e=>{console.error(e);if(form.isConnected){choices.textContent='Không tải được thư viện. Vui lòng mở lại lớp.';status.textContent='Chưa chọn bài';}});
 }
@@ -2299,22 +2312,22 @@ const asFolderName=part=>part==='test'?'Test theo từng Unit':'Worksheet theo t
 const asFolderCard=(attr,value,title,detail,tint='worksheet')=>'<button type="button" class="as-folder-card as-folder-'+tint+'" '+attr+'="'+esc(value)+'"><span class="as-folder-symbol" aria-hidden="true"></span><span class="as-folder-label"><strong>'+esc(title)+'</strong><small>'+esc(detail)+'</small></span><span class="as-folder-arrow" aria-hidden="true">›</span></button>';
 function asHeading(c,label,subtitle,book){return '<button type="button" class="back" data-page="library">‹ Về thư viện</button><section class="course-heading" style="--tint:'+c.tint+';--accent:'+c.accent+'"><span class="course-symbol">'+esc(c.symbol)+'</span><div><h1>'+esc(label)+'</h1><p>'+esc(subtitle)+'</p></div></section><div class="mode-tabs">'+modesFor(c).filter(m=>!primaryUnitFolders(c.id)||['unit','gs3','test'].includes(m.id)).map(m=>'<button type="button" class="class-tab '+(m.id===book?'active':'')+'" data-course-mode="'+c.id+'|'+m.id+'">'+esc(modeTitle(c,m.id))+'</button>').join('')+'</div>'}
 function asAssignmentList(c,list){
- const staff=isStaff(),assignable=list.filter(w=>numQ(w)>0&&w.cat===c.id),classes=staff?cloud.classes.filter(g=>g.active&&!g.archived&&canManage(g.id)&&catForProgram(g.program)===c.id):[];
+ const staff=isStaff()&&canProgram(c.id),assignable=list.filter(w=>numQ(w)>0&&w.cat===c.id),classes=staff?cloud.classes.filter(g=>g.active&&!g.archived&&canManage(g.id)&&catForProgram(g.program)).sort((a,b)=>Number(catForProgram(b.program)===c.id)-Number(catForProgram(a.program)===c.id)||a.name.localeCompare(b.name,'vi')):[];
  const cards=list.map(w=>'<article class="as-lesson-row"><div class="as-lesson-info">'+(staff&&numQ(w)>0?'<label class="as-pick"><input type="checkbox" data-as-pick value="'+esc(w.id)+'" aria-label="Chọn '+esc(asLessonName(w))+'"><span class="as-lesson-title">'+esc(asLessonName(w))+'</span></label>':'<strong class="as-lesson-title">'+esc(asLessonName(w))+'</strong>')+'<small>'+(numQ(w)>0?numQ(w)+' '+(isUnitTest(w)?'điểm':'câu tự chấm'):'Giáo viên đánh giá · chưa hỗ trợ giao trực tuyến')+'</small></div><button type="button" class="btn light" data-start="'+esc(w.id)+'">'+(isUnitTest(w)?'Mở Test':'Mở bài')+' →</button></article>').join('');
  if(!staff)return '<div class="as-lesson-list">'+cards+'</div>';
- return '<form id="asUnitAssign" class="panel as-unit-assign"><div class="as-assign-head"><h3>Giao bài cho lớp</h3><label class="bulk-check"><input type="checkbox" id="asUnitAll" '+(!assignable.length?'disabled':'')+'> Chọn cả Unit</label></div><div class="as-lesson-list">'+cards+'</div><div class="form-grid as-assign-fields"><label class="field">Lớp nhận bài<select id="asAssignClass" required><option value="">Chọn lớp</option>'+classes.map(g=>'<option value="'+esc(g.id)+'" '+(classes.length===1?'selected':'')+'>'+esc(g.name)+'</option>').join('')+'</select></label>'+deadlineField('asAssignDeadline')+'</div>'+(!classes.length?'<p class="muted mini">Chưa có lớp đang hoạt động thuộc chương trình này mà bạn được phân công.</p>':'')+'<div class="assignment-picker-footer"><span role="status" id="asUnitCount">Chưa chọn bài</span><button type="submit" class="btn yellow" id="asUnitSend" disabled>Giao bài đã chọn</button></div></form>';
+ return '<form id="asUnitAssign" class="panel as-unit-assign"><div class="as-assign-head"><h3>Giao bài cho lớp</h3><label class="bulk-check"><input type="checkbox" id="asUnitAll" '+(!assignable.length?'disabled':'')+'> Chọn cả Unit</label></div><div class="as-lesson-list">'+cards+'</div><div class="form-grid as-assign-fields"><label class="field">Lớp nhận bài<select id="asAssignClass" required><option value="">Chọn lớp</option>'+classes.map(g=>'<option value="'+esc(g.id)+'" '+(classes.length===1?'selected':'')+'>'+esc(g.name)+' · '+esc(g.program)+'</option>').join('')+'</select></label>'+deadlineField('asAssignDeadline')+'</div>'+(!classes.length?'<p class="muted mini">Chưa có lớp đang hoạt động mà bạn được phân công.</p>':'')+'<div class="assignment-picker-footer"><span role="status" id="asUnitCount">Chưa chọn bài</span><button type="submit" class="btn yellow" id="asUnitSend" disabled>Giao bài đã chọn</button></div></form>';
 }
 function asWireAssignment(c,list){
  const form=app.querySelector('#asUnitAssign');if(!form)return;
  const checks=[...form.querySelectorAll('[data-as-pick]')],all=form.querySelector('#asUnitAll'),cls=form.querySelector('#asAssignClass'),due=form.querySelector('#asAssignDeadline'),go=form.querySelector('#asUnitSend'),status=form.querySelector('#asUnitCount');let busy=false;
- const permitted=()=>{const g=getClass(cls.value);return isStaff()&&g?.active&&!g.archived&&canManage(g.id)&&catForProgram(g.program)===c.id};
+ const permitted=()=>{const g=getClass(cls.value);return isStaff()&&canProgram(c.id)&&g?.active&&!g.archived&&canManage(g.id)&&!!catForProgram(g.program)};
  const refresh=()=>{const n=checks.filter(x=>x.checked).length;bulkSetChecks(all,checks);all.disabled=busy||!isStaff()||!checks.length;checks.forEach(x=>x.disabled=busy||!isStaff());cls.disabled=due.disabled=busy;go.disabled=busy||!n||!permitted()||!due.value;go.textContent=n?'Giao '+n+' bài đã chọn':'Giao bài đã chọn';status.textContent=busy?'Đang giao bài…':n+'/'+checks.length+' bài đã chọn'};
  all.onchange=()=>{checks.forEach(x=>x.checked=all.checked);refresh()};checks.forEach(x=>x.onchange=refresh);cls.onchange=due.onchange=refresh;due.oninput=refresh;
  form.onsubmit=async e=>{
   e.preventDefault();if(busy||!permitted())return;
   const ids=new Set(checks.filter(x=>x.checked).map(x=>x.value)),rows=list.filter(w=>ids.has(w.id)&&w.cat===c.id&&numQ(w)>0),deadline=readDeadline(due.value),cid=cls.value,g=getClass(cid);
   if(!rows.length||!deadline)return toast('Hãy chọn bài và hạn nộp ở tương lai.');
-  if(!confirm('Giao '+rows.length+' bài cho lớp '+g.name+'? Hạn: '+vnDeadline({dueAt:deadline})))return;
+  if(!confirm('Giao '+rows.length+' bài từ kho '+c.name+' cho lớp '+g.name+'? Hạn: '+vnDeadline({dueAt:deadline})))return;
   busy=true;refresh();
   try{const r=await bulkPublishAssignments(rows,cid,deadline);if(r.error){console.error(r.error);alert('Đã giao '+r.done+'/'+r.total+' bài. Kiểm tra danh sách trước khi giao lại.');}else toast('Đã giao '+r.done+' bài cho lớp '+g.name+'. Học sinh mở mục bài được giao để làm.');if(canManage(cid))await openClass(cid);}
   catch(e){console.error(e);alert('Chưa giao được bài: '+(e.message||'Kiểm tra kết nối.'));}
