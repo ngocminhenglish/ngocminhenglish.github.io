@@ -1,0 +1,1 @@
+window.GlobalSuccess4Config={"1":{"sha":"b76a0d3d93d90351315e15589a62a94c63a0d009e41b1266974cce08a0f9f1b2","tasks":20,"questions":222,"media":40},"2":{"sha":"4ecf5c84d720149de55439ea4dc0072410d63b74eac4ea12104344a979009dc9","tasks":16,"questions":181,"media":30},"3":{"sha":"b2ab8d5fe5345dd212e2cb85df85b996ba5cb17f30241677512701f796ee4b93","tasks":14,"questions":157,"media":27}};
