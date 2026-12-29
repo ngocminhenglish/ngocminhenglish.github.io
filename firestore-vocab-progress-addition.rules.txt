@@ -1,0 +1,35 @@
+    // Flashcard progress only. Add INSIDE match /databases/{database}/documents.
+    // Do not replace the existing rules.
+    match /classes/{cid}/students/{sid}/vocabProgress/{scope} {
+      function vpOwn() {
+        return guest() && sessionClass() == cid && memberSelf(cid, sid);
+      }
+      function vpGrant(level) {
+        let g = get(/databases/$(database)/documents/classes/$(cid)/wordlists/$(level)).data;
+        return g.active == true && g.level == level;
+      }
+      function vpScope(d) {
+        return (d.level.matches('^grade[1-9]$') && d.version == '1'
+          && scope == 'grade-' + d.level && d.level == memberData(cid).cat)
+          || (d.level in ['starters','movers','flyers','ket','pet']
+          && d.version.matches('^[a-f0-9]{64}$')
+          && scope == 'wl-' + d.level + '-' + d.version && vpGrant(d.level));
+      }
+      function vpValid() {
+        let d = request.resource.data;
+        return d.keys().hasAll(['level','version','seen','groups','updatedAt'])
+          && d.keys().hasOnly(['level','version','seen','groups','updatedAt'])
+          && d.level is string && d.version is string
+          && d.seen is list && d.seen.size() > 0 && d.seen.size() <= 15000
+          && d.groups is list && d.groups.size() > 0 && d.groups.size() <= 160
+          && d.updatedAt == request.time && vpScope(d);
+      }
+      allow get: if manages(cid) || vpOwn();
+      allow list: if manages(cid);
+      allow create: if vpOwn() && vpValid();
+      allow update: if vpOwn() && vpValid()
+        && request.resource.data.level == resource.data.level
+        && request.resource.data.version == resource.data.version
+        && request.resource.data.seen.hasAll(resource.data.seen);
+      // No client delete. No access to other pupils' progress.
+    }
