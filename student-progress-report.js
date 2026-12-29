@@ -68,9 +68,12 @@ const duration=e=>{
  // A duration is only available with a recorded return time; never use
  // a submission time, an unlock time, or the current time as a proxy.
  const a=tMs(e.flaggedAt),b=tMs(e.returnedAt);
+ if(e.reportOnly===true){
+  return a>0&&b>=a&&Number.isSafeInteger(e.durationMs)&&e.durationMs>=0&&e.durationMs<=7*86400000?clock(e.durationMs):null;
+ }
  return a>0&&b>=a?clock(b-a):null;
 };
-const durationText=e=>leaveReason(e.reason)?(duration(e)||'Chưa có dữ liệu thời lượng'):'Không áp dụng';
+const durationText=e=>leaveReason(e.reason)?(duration(e)||(e.reportOnly===true?'Chưa ghi nhận được thời lượng':'Chưa có dữ liệu thời lượng')):'Không áp dụng';
 const countLabel=(n,incomplete)=>incomplete?(n?'≥ '+n:'—'):String(n);
 const normName=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/gi,'d').toLocaleLowerCase('vi').trim();
 const notice=(s,kind='sr-uncertain')=>'<p class="'+kind+'">'+esc(s)+'</p>';
@@ -171,7 +174,7 @@ function eventGroups(st){
  if(!flagged.length)return out+notice(st.incomplete?'Chưa tải đủ lịch sử; chưa thể kết luận không có lượt rời bài.':'Chưa ghi nhận lượt rời bài.',st.incomplete?'sr-uncertain':'sr-no-event')+'</div>';
  out+=flagged.map(x=>'<div class="sr-event-group"><div class="sr-event-head"><b>'+esc(x.a.title)+'</b><span>'+x.es.filter(e=>leaveReason(e.reason)).length+' lượt rời tab/cửa sổ'+(x.es.some(e=>!leaveReason(e.reason))?' · '+x.es.filter(e=>!leaveReason(e.reason)).length+' gián đoạn khác':'')+'</span></div>'+
   x.es.map((e,i)=>'<div class="sr-event-line"><span><b>Lần '+(i+1)+'</b> · '+esc(reasonLabel(e.reason))+(e.source==='attempt'?'<small> · Theo trạng thái khóa</small>':'')+ '</span><span>Rời lúc: '+esc(when(e.flaggedAt))+(duration(e)?'<br>Quay lại: '+esc(when(e.returnedAt)):'')+'</span><span class="'+(!duration(e)?'sr-unknown':'')+'">'+esc(durationText(e))+'</span></div>').join('')+'</div>').join('');
- if(st.unknownDuration)out+='<p class="sr-copy-note">Lượt cũ chưa lưu giờ quay lại nên chưa xác định được thời lượng.</p>';
+ if(st.unknownDuration)out+='<p class="sr-copy-note">Lượt chưa ghi nhận đủ hai mốc thời gian sẽ không được ước lượng.</p>';
  return out+'</div>';
 }
 function lessonList(st){
@@ -197,7 +200,7 @@ unitReport=async function(){
  '<section class="panel sr-top"><div class="sr-controls"><label class="field">Lớp học<select id="srClass"><option value="">Chọn lớp</option>'+classes.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join('')+'<option value="*">Tất cả lớp · nhắc hạn</option></select></label>'+
  '<label class="field">Phạm vi<select id="srScope"><option value="all">Tất cả bài được giao</option><option value="reminder">Đến hạn trong 24h / quá hạn</option></select></label>'+
  '<label class="field">Tìm học sinh<input id="srSearch" type="search" placeholder="Nhập tên học sinh…" autocomplete="off"></label><button type="button" class="btn light small" id="srRefresh">Làm mới</button></div>'+
- '<p class="sr-hint">Chỉ tính bài đang được giao, không tính bài đã thu hồi. Rời tab/cửa sổ là lượt gián đoạn đã ghi nhận; thời lượng chỉ hiện nếu có giờ quay lại. Không tự gửi Zalo.</p></section><div id="srOutput"></div>';
+ '<p class="sr-hint">Chỉ tính bài đang được giao, không tính bài đã thu hồi. Nhóm lớp 6–9 chỉ ghi nhận rời tab/cửa sổ, không tự khóa do chuyển tab; nhóm khác giữ quy định cũ. Thời lượng chỉ hiện khi đã ghi đủ dữ liệu. Không tự gửi Zalo.</p></section><div id="srOutput"></div>';
  const cls=app.querySelector('#srClass'),mode=app.querySelector('#srScope'),query=app.querySelector('#srSearch'),refresh=app.querySelector('#srRefresh'),root=app.querySelector('#srOutput');
  let datasets=[],selectedCid='',scope='all',generation=0;
  const valid=()=>current==='unitReport'&&root.isConnected&&isStaff()&&cls.value===selectedCid;

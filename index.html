@@ -1505,7 +1505,7 @@ intro=function(){
   // Use the verified enrollment, not a pupil's manually retyped spelling.
   nameField.readOnly=true;nameField.value=studentDisplayName(enrollment.name);
   classField.readOnly=true;classField.value=enrollment.className;
-  form.insertAdjacentHTML('afterbegin','<div class="notice integrity-notice"><strong>Quy định bài làm</strong><p>Không sao chép, dán nội dung, chuyển tab, đóng trang hoặc rời ứng dụng. Khi phát hiện rời bài, hệ thống sẽ khóa ngay và ghi nhận để giáo viên xem xét. Không tải lại trang khi làm bài.</p></div>');
+  form.insertAdjacentHTML('afterbegin','<div class="notice integrity-notice"><strong>Quy định bài làm</strong><p>'+ (tabReportOnlyAssigned(w)?'Không sao chép hoặc dán nội dung. Nếu rời tab hoặc chuyển sang ứng dụng khác, hệ thống ghi nhận thời lượng và cảnh báo khi em quay lại; em vẫn tiếp tục làm bài. Không đóng hoặc tải lại trang khi đang làm bài.':'Không sao chép, dán nội dung, chuyển tab, đóng trang hoặc rời ứng dụng. Khi phát hiện rời bài, hệ thống sẽ khóa ngay và ghi nhận để giáo viên xem xét. Không tải lại trang khi làm bài.')+'</p></div>');
   form.querySelector('.form-grid').insertAdjacentHTML('afterend','<p class="muted mini">Họ tên và lớp được điền tự động từ hồ sơ đã xác thực. Nếu thông tin không đúng, hãy trở về và chọn đúng hồ sơ hoặc liên hệ giáo viên.</p>');
  }
  form.onsubmit=async e=>{
@@ -1555,16 +1555,18 @@ async function flagIntegrity(reason){
  catch(e){i.saving=false;if(current==='locked')document.querySelector('#lockStatus').textContent='Chưa gửi được báo cáo vì mất kết nối; phiên làm bài vẫn không thể mở lại nếu chưa được giáo viên xử lý.';console.error(e);}
 }
 function examActive(){return current==='quiz'&&integrity?.running&&active?.assigned&&!active.preview;}
+function tabReportOnlyAssigned(w=active){return assignedStudentAccess(w)&&['grade6','grade7','grade8','grade9'].includes(w.classCat);}
 for(const event of ['copy','cut','paste','contextmenu','dragstart','drop','selectstart']){
  document.addEventListener(event,e=>{if(!examActive())return;e.preventDefault();if(['copy','cut','paste','drop'].includes(event))toast('Không được sao chép hoặc dán trong bài được giao.');},true);
 }
 document.addEventListener('beforeinput',e=>{if(examActive()&&/insertFromPaste|insertFromDrop/.test(e.inputType||''))e.preventDefault();},true);
 document.addEventListener('keydown',e=>{if(examActive()&&(e.ctrlKey||e.metaKey)&&['c','v','x','a'].includes(e.key.toLowerCase())){e.preventDefault();toast('Không được sao chép / dán trong bài được giao.');}},true);
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&examActive())flagIntegrity('hidden')});
+/* Report-only mode is limited to receiving class groups 6–9. Other groups keep the existing lock. */
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&examActive()&&!tabReportOnlyAssigned())flagIntegrity('hidden')});
 window.addEventListener('pagehide',()=>{if(examActive())flagIntegrity('pagehide')});
-window.addEventListener('blur',()=>{if(examActive()&&!('ontouchstart' in window)&&!window.NM_SUBMIT_CONFIRM)flagIntegrity('blur')});
+window.addEventListener('blur',()=>{if(examActive()&&!tabReportOnlyAssigned()&&!('ontouchstart' in window)&&!window.NM_SUBMIT_CONFIRM)flagIntegrity('blur')});
 window.addEventListener('beforeunload',e=>{if(examActive()){flagIntegrity('pagehide');e.preventDefault();e.returnValue='';}});
-quiz=function(){if(active?.assigned&&!active.preview&&!integrity?.running)return route('locked');quizOriginal();if(examActive()){app.classList.add('exam-protected');app.insertAdjacentHTML('afterbegin','<div class="notice integrity-notice">Chế độ làm bài: không chuyển tab, rời ứng dụng hoặc sao chép/dán. Vi phạm sẽ khóa bài.</div>');}else app.classList.remove('exam-protected');};
+quiz=function(){if(active?.assigned&&!active.preview&&!integrity?.running)return route('locked');quizOriginal();if(examActive()){app.classList.add('exam-protected');app.insertAdjacentHTML('afterbegin','<div class="notice integrity-notice">'+(tabReportOnlyAssigned()?'Chế độ làm bài: rời tab hoặc cửa sổ sẽ được ghi nhận gửi giáo viên. Em vẫn có thể tiếp tục khi quay lại. Không sao chép/dán.':'Chế độ làm bài: không chuyển tab, rời ứng dụng hoặc sao chép/dán. Vi phạm sẽ khóa bài.')+'</div>');}else app.classList.remove('exam-protected');};
 submitAssigned=async function(r){
  if(!integrity?.running||!isStudent()||!auth.currentUser?.isAnonymous)throw Error('Bài đã khóa.');
  const i=integrity;const ref=resultRef(i.cid,i.aid,i.sid),a=attRef(i.cid,i.aid,i.sid);
@@ -1685,20 +1687,21 @@ renderRoster=async function(cid,editing=null){
 };
 const integrityReasons={hidden:'Rời tab / ứng dụng',blur:'Rời cửa sổ làm bài',pagehide:'Đóng / tải lại trang',left:'Rời trang bài tập',interrupted:'Phiên trước chưa hoàn thành / gián đoạn',deadline:'Hết hạn nộp (không phải vi phạm)'};
 function fmtTime(t){return t?.toDate?t.toDate().toLocaleString('vi-VN'):'—'}
+function nmLogDuration(a){if(a.reason!=='hidden'&&a.reason!=='blur')return '—';const ms=a.reportOnly===true&&a.returnedAt&&Number.isSafeInteger(a.durationMs)&&a.durationMs>=0&&a.durationMs<=7*86400000?a.durationMs:null;if(ms===null)return 'Chưa có thời lượng';if(ms<1000)return 'Dưới 1 giây';const t=Math.floor(ms/1000),d=Math.floor(t/86400),h=Math.floor(t%86400/3600),m=Math.floor(t%3600/60),s=t%60;return [d?d+' ngày':'',h?h+' giờ':'',m?m+' phút':'',s?s+' giây':''].filter(Boolean).join(' ');}
 async function appendIntegrityReport(cid,aid,root,title=''){
  if(!root||!canManage(cid))return;
  const s=await api.getDocs(api.collection(db,'classes',cid,'assignments',aid,'attempts'));
  const rows=s.docs.map(d=>({sid:d.id,...d.data()})).filter(a=>['locked','inProgress','ready'].includes(a.status));
- const box=document.createElement('section');box.className='panel integrity-report';box.innerHTML='<h3>'+esc(title||'Báo cáo vi phạm &amp; trạng thái bài')+'</h3><p class="muted">Phiên bị khóa được ghi nhận ngay cả khi chưa nộp. Giáo viên xem xét nguyên nhân trước khi mở lại.</p>'+(rows.length?'<div class="table-scroll"><table><thead><tr><th>Học sinh</th><th>Trạng thái</th><th>Thời điểm</th><th>Chi tiết</th><th>Thao tác</th></tr></thead><tbody>'+rows.map(a=>'<tr><td>'+esc(studentDisplayName(a.name))+'</td><td>'+esc(a.status==='locked'?'⚠ Gian lận / gián đoạn':a.status==='ready'?'Đã mở lại':'Đang làm / gián đoạn')+'</td><td>'+esc(fmtTime(a.flaggedAt||a.beganAt))+'</td><td>'+esc(integrityReasons[a.reason]||'Chưa nộp')+'</td><td>'+(a.status!=='ready'?'<button class="btn light small" data-unlock="'+esc(a.sid)+'">Mở lại bài</button>':'')+'</td></tr>').join('')+'</tbody></table></div>':'<p>Chưa ghi nhận vi phạm hoặc phiên làm dở.</p>');
+ const box=document.createElement('section');box.className='panel integrity-report';box.innerHTML='<h3>'+esc(title||'Lịch sử rời bài &amp; trạng thái bài')+'</h3><p class="muted">Nhóm lớp 6–9 chỉ ghi nhận rời tab/cửa sổ, không tự khóa bài do chuyển tab. Các nhóm khác giữ quy định cũ. Lịch sử và trạng thái khóa vẫn hiển thị.</p>'+(rows.length?'<div class="table-scroll"><table><thead><tr><th>Học sinh</th><th>Trạng thái</th><th>Thời điểm</th><th>Chi tiết</th><th>Thao tác</th></tr></thead><tbody>'+rows.map(a=>'<tr><td>'+esc(studentDisplayName(a.name))+'</td><td>'+esc(a.status==='locked'?'Đã khóa / gián đoạn':a.status==='ready'?'Đã mở lại':'Đang làm / gián đoạn')+'</td><td>'+esc(fmtTime(a.flaggedAt||a.beganAt))+'</td><td>'+esc(integrityReasons[a.reason]||'Chưa nộp')+'</td><td>'+(a.status!=='ready'?'<button class="btn light small" data-unlock="'+esc(a.sid)+'">Mở lại bài</button>':'')+'</td></tr>').join('')+'</tbody></table></div>':'<p>Chưa ghi nhận vi phạm hoặc phiên làm dở.</p>');
  const logs=await api.getDocs(api.collection(db,'classes',cid,'assignments',aid,'violations'));
  const history=logs.docs.map(d=>d.data()).sort((a,b)=>(b.flaggedAt?.seconds||0)-(a.flaggedAt?.seconds||0));
- if(history.length)box.insertAdjacentHTML('beforeend','<h4>Lịch sử báo cáo (kể cả sau khi mở lại)</h4><div class="table-scroll"><table><thead><tr><th>Học sinh</th><th>Thời điểm</th><th>Chi tiết</th></tr></thead><tbody>'+history.map(a=>'<tr><td>'+esc(studentDisplayName(a.name))+'</td><td>'+esc(fmtTime(a.flaggedAt))+'</td><td>'+esc(integrityReasons[a.reason]||a.reason)+'</td></tr>').join('')+'</tbody></table></div>');
+ if(history.length)box.insertAdjacentHTML('beforeend','<h4>Lịch sử rời bài (kể cả sau khi mở lại)</h4><div class="table-scroll"><table><thead><tr><th>Học sinh</th><th>Thời điểm</th><th>Chi tiết</th><th>Thời lượng</th></tr></thead><tbody>' +history.map(a=>'<tr><td>'+esc(studentDisplayName(a.name))+'</td><td>'+esc(fmtTime(a.flaggedAt))+'</td><td>'+esc(integrityReasons[a.reason]||a.reason)+'</td><td>'+esc(nmLogDuration(a))+'</td></tr>').join('')+'</tbody></table></div>');
  root.append(box);
  box.querySelectorAll('[data-unlock]').forEach(b=>b.onclick=async()=>{if(!confirm('Cho học sinh làm lại bài từ đầu?'))return;try{await api.updateDoc(attRef(cid,aid,b.dataset.unlock),{status:'ready',unlockedAt:api.serverTimestamp()});box.remove();await appendIntegrityReport(cid,aid,root,title);}catch(e){showError(e)}});
 }
 cloudDashboard=async function(){
  await dashboardOriginal();
- const select=document.querySelector('#resultClass');if(!select)return;for(const o of [...select.options])if(getClass(o.value)?.archived)o.remove();const old=select.onchange;select.onchange=async e=>{await old(e);const cid=select.value,out=document.querySelector('#resultOut');if(!cid||!out)return;try{const s=await api.getDocs(api.collection(db,'classes',cid,'assignments'));for(const d of s.docs){if(select.value!==cid)return;await appendIntegrityReport(cid,d.id,out,'Vi phạm · '+d.data().title)}}catch(err){console.error(err)}};
+ const select=document.querySelector('#resultClass');if(!select)return;for(const o of [...select.options])if(getClass(o.value)?.archived)o.remove();const old=select.onchange;select.onchange=async e=>{await old(e);const cid=select.value,out=document.querySelector('#resultOut');if(!cid||!out)return;try{const s=await api.getDocs(api.collection(db,'classes',cid,'assignments'));for(const d of s.docs){if(select.value!==cid)return;await appendIntegrityReport(cid,d.id,out,'Lịch sử rời bài · '+d.data().title)}}catch(err){console.error(err)}};
 };
 // Temporary migration is deliberately available only while the data is still
 // in the previous public library. Long strings are chunked under Firestore limits.
@@ -1768,7 +1771,7 @@ function v2Quiz(){
   catch(e){showError(e);if(integrity?.running){app.querySelectorAll('[data-v2-q]').forEach(x=>x.disabled=false);refresh()}}
  };
 }
-const v2ExistingQuiz=quiz;quiz=function(){if(!isV2(active))return v2ExistingQuiz();if(active.assigned&&!active.preview&&!integrity?.running)return route('locked');v2Quiz();if(examActive()){app.classList.add('exam-protected');app.insertAdjacentHTML('afterbegin','<div class="notice integrity-notice">Không chuyển tab, rời ứng dụng hoặc sao chép/dán. Vi phạm sẽ khóa bài.</div>');}else app.classList.remove('exam-protected');};
+const v2ExistingQuiz=quiz;quiz=function(){if(!isV2(active))return v2ExistingQuiz();if(active.assigned&&!active.preview&&!integrity?.running)return route('locked');v2Quiz();if(examActive()){app.classList.add('exam-protected');app.insertAdjacentHTML('afterbegin','<div class="notice integrity-notice">'+(tabReportOnlyAssigned()?'Rời tab hoặc cửa sổ sẽ được ghi nhận gửi giáo viên. Em vẫn có thể tiếp tục khi quay lại. Không sao chép/dán.':'Không chuyển tab, rời ứng dụng hoặc sao chép/dán. Vi phạm sẽ khóa bài.')+'</div>');}else app.classList.remove('exam-protected');};
 const v2ExistingSuccess=success;success=function(){const r=lastResult,n=pendingReview(r);if(!n)return v2ExistingSuccess();const auto=r.total-n;app.innerHTML='<div class="panel success"><div class="success-icon">✓</div><h1>Em đã nộp bài!</h1><p>'+esc(r.title)+'</p><div class="big-score">Chờ chấm</div><p>'+(auto?r.score+'/'+auto+' câu tự chấm đúng · ':'')+n+' câu cần giáo viên kiểm tra</p><div class="notice">'+(r.preview?'Bản xem thử, không lưu vào lớp.':'Bài đã gửi đến giáo viên.')+'</div><button class="btn light" data-page="'+(isStudent()?'myAssignments':'library')+'">Quay lại</button></div>';};
 const v2ExistingResultTable=classResultTable;classResultTable=function(rs){
  const html=v2ExistingResultTable(rs);let index=0;
@@ -3702,5 +3705,6 @@ const oldMyAssignments=myAssignments;myAssignments=async function(){await oldMyA
 <script src="global-success4-config.js?v=20261229-4"></script>
 <script src="global-success4-preview.js?v=20261229-2"></script>
 <script src="global-success4-live.js?v=20261229-4"></script>
-<script src="student-progress-report.js?v=20261229-1"></script>
+<script src="tab-awareness.js?v=20261229-2"></script>
+<script src="student-progress-report.js?v=20261229-3"></script>
 </body></html>
