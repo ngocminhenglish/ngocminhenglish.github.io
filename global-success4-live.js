@@ -167,5 +167,6 @@ function panel(){
  v.onclick=async()=>{if(!isAdmin())return;busy(true);try{const done=await verifyAll(report);report('Đã kiểm tra: '+done.map(name).join('; '))}catch(e){report('Chưa xác minh: '+e.message)}finally{busy(false)}};
 }
 const prevAccount=account;account=function(){prevAccount();panel()};
+const gs4OldCount=modeCount;modeCount=function(c,m){return c.id===cat&&m.id==='gs4'?'Học kỳ I · Unit 1–10':gs4OldCount(c,m)};
 window.GlobalSuccess4Live={load,loadAll,root:gs4RootCatalog};
 })();
