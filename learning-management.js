@@ -141,20 +141,33 @@ async function manager(){
  if(!isStaff())return route('login');
  const classes=cloud.classes.filter(ok),g=++epoch,uid=auth?.currentUser?.uid;
  const allowed=()=>current==='studyManager'&&g===epoch&&isStaff()&&auth?.currentUser?.uid===uid;
- app.innerHTML='<div class="page-heading nm-title"><h1>Quản lý học tập</h1><p>Hồ sơ học tập theo học sinh · NgocMinh English</p></div><section class="panel nm-controls"><label class="field">Lớp học<select id="nmClass"><option value="">Chọn lớp</option>'+classes.map(c=>'<option value="'+html(c.id)+'">'+html(c.name)+'</option>').join('')+'</select></label><label class="field">Kỳ báo cáo<select id="nmPeriod"><option value="week">Tuần này</option><option value="lastWeek">Tuần trước</option><option value="month">Tháng này</option><option value="lastMonth">Tháng trước</option></select></label><button class="btn light" id="nmRefresh">Làm mới</button></section><div class="nm-layout"><section class="panel nm-roster"><h2>Học sinh</h2><input id="nmSearch" type="search" placeholder="Tìm tên học sinh" style="width:100%;padding:10px;border:1px solid #ddd5c7;border-radius:8px"><div class="nm-roster-list" id="nmRoster"></div></section><div id="nmProfile" class="nm-profile"><section class="nm-section">Chọn lớp và học sinh để xem báo cáo.</section></div></div>';
- const el=id=>app.querySelector('#'+id),cls=el('nmClass'),per=el('nmPeriod'),root=el('nmProfile'),roster=el('nmRoster'),search=el('nmSearch');let seq=0,choice='',students=[],cached=null,selected='';
+ app.innerHTML='<div class="page-heading nm-title"><h1>Quản lý học tập</h1><p>Hồ sơ học tập theo học sinh · NgocMinh English</p></div><section class="panel nm-controls"><label class="field">Lớp học<select id="nmClass"><option value="">Chọn lớp</option>'+classes.map(c=>'<option value="'+html(c.id)+'">'+html(c.name)+'</option>').join('')+'</select></label><label class="field">Kỳ báo cáo<select id="nmPeriod"><option value="week">Tuần này</option><option value="lastWeek">Tuần trước</option><option value="month">Tháng này</option><option value="lastMonth">Tháng trước</option></select></label><button class="btn light" id="nmRefresh">Làm mới</button></section><div class="nm-layout"><section class="panel nm-roster"><h2>Học sinh</h2><button type="button" class="btn green" id="nmClassOverview" style="width:100%;margin:0 0 10px" disabled>Tổng quan tự học cả lớp</button><input id="nmSearch" type="search" placeholder="Tìm tên học sinh" style="width:100%;padding:10px;border:1px solid #ddd5c7;border-radius:8px"><div class="nm-roster-list" id="nmRoster"></div></section><div id="nmProfile" class="nm-profile"><section class="nm-section">Chọn lớp và học sinh để xem báo cáo.</section></div></div>';
+ const el=id=>app.querySelector('#'+id),cls=el('nmClass'),per=el('nmPeriod'),root=el('nmProfile'),roster=el('nmRoster'),search=el('nmSearch');const overviewButton=el('nmClassOverview');let seq=0,choice='',students=[],cached=null,selected='',overviewActive=false;
  function safe(c,token){return allowed()&&token===seq&&ok(c)&&cls.value===c.id;}
  function renderList(){
   roster.innerHTML='';const q=norm(search.value);
-  for(const s of students.filter(s=>norm(s.name).includes(q))){const b=document.createElement('button');b.className='nm-student'+(s.id===selected?' chosen':'');b.type='button';b.innerHTML=html(s.name)+'<small>'+(s.active?'Xem báo cáo học tập':'Tạm dừng · Xem báo cáo')+'</small>';b.onclick=()=>{selected=s.id;renderList();report();};roster.append(b);}
+  for(const s of students.filter(s=>norm(s.name).includes(q))){const b=document.createElement('button');b.className='nm-student'+(s.id===selected?' chosen':'');b.type='button';b.innerHTML=html(s.name)+'<small>'+(s.active?'Xem báo cáo học tập':'Tạm dừng · Xem báo cáo')+'</small>';b.onclick=()=>{selected=s.id;overviewActive=false;renderList();report();};roster.append(b);}
   if(!roster.children.length)roster.textContent='Không tìm thấy học sinh.';
  }
- async function load(){
-  const token=++seq,c=classes.find(x=>x.id===cls.value);students=[];cached=null;selected='';root.innerHTML='<section class="nm-section">Chọn học sinh để xem báo cáo.</section>';roster.textContent='';if(!ok(c))return;choice=c.id;preferredClass=c.id;roster.textContent='Đang tải học sinh…';
-  try{const snap=await api.getDocsFromServer(rosterRef(c.id));if(!safe(c,token))return;students=snap.docs.map(d=>({...d.data(),id:d.id})).filter(s=>!s.archived).sort((a,b)=>String(a.name).localeCompare(String(b.name),'vi'));const wanted=preferredStudent;preferredStudent='';if(students.some(s=>s.id===wanted))selected=wanted;renderList();if(selected)report();}
+ async function load(restoreOverview=false){
+  const token=++seq,c=classes.find(x=>x.id===cls.value);students=[];cached=null;selected='';overviewActive=false;overviewButton.disabled=true;root.innerHTML='<section class="nm-section">Chọn học sinh để xem báo cáo riêng hoặc chọn Tổng quan tự học cả lớp.</section>';roster.textContent='';if(!ok(c))return;choice=c.id;preferredClass=c.id;roster.textContent='Đang tải học sinh…';
+  try{const snap=await api.getDocsFromServer(rosterRef(c.id));if(!safe(c,token))return;students=snap.docs.map(d=>({...d.data(),id:d.id})).filter(s=>!s.archived).sort((a,b)=>String(a.name).localeCompare(String(b.name),'vi'));const wanted=preferredStudent;preferredStudent='';if(students.some(s=>s.id===wanted))selected=wanted;renderList();overviewButton.disabled=false;if(selected)report();else if(restoreOverview)overview();}
   catch(_){if(safe(c,token))roster.textContent='Không tải được danh sách học sinh.';}
  }
+ async function overview(){
+  const token=++seq,c=classes.find(x=>x.id===choice),p=period(per.value);if(!ok(c)||cls.value!==c.id)return;
+  selected='';overviewActive=true;renderList();
+  const rows=students.map(s=>({s,stats:null,loaded:false}));let cursor=0,completed=0;
+  function loading(){root.innerHTML='<section class="nm-section" role="status"><h2>Tổng quan tự học · '+html(c.name)+'</h2>'+cap(p.label)+'<p>Đang tải nhật ký '+completed+'/'+rows.length+' học sinh…</p></section>';}loading();
+  async function worker(){while(safe(c,token)){const i=cursor++;if(i>=rows.length)return;const r=rows[i];try{r.stats=await loadStudy(c,r.s.id,p);r.loaded=true;}catch(_){}completed++;if(safe(c,token))loading();}}
+  await Promise.all(Array.from({length:Math.min(4,rows.length)},worker));if(!safe(c,token))return;
+  const valid=rows.filter(r=>r.loaded),recorded=valid.filter(r=>r.stats.sessions.length>0),activeDays=valid.filter(r=>r.stats.total>0),failed=rows.length-valid.length,total=valid.reduce((n,r)=>n+r.stats.total,0);
+  const cells=rows.map(({s,stats,loaded})=>{const recorded=loaded&&stats.sessions.length>0;const val=k=>recorded?secs(stats[k]):'—';return '<tr><td><strong>'+html(s.name)+'</strong>'+(!s.active?'<small style="display:block">Tạm dừng</small>':'')+'</td><td>'+html(val('vocab'))+'</td><td>'+html(val('grammar'))+'</td><td>'+html(val('total'))+'</td><td>'+html(recorded?stats.sessions.length:'—')+'</td><td>'+html(recorded?stats.days:'—')+'</td><td>'+html(!loaded?'Chưa đọc được':recorded?'Có nhật ký':'Chưa ghi nhận')+'</td><td><button type="button" class="btn light" data-nm-overview-sid="'+html(s.id)+'">Chi tiết</button></td></tr>';}).join('');
+  root.innerHTML='<section class="nm-section"><h2>Tổng quan tự học · '+html(c.name)+'</h2>'+cap(p.label)+'<div class="nm-metrics">'+metric(recorded.length+'/'+rows.length,'Học sinh có nhật ký')+metric(activeDays.length+' học sinh','Có thời lượng ghi nhận')+metric(secs(total),'Tổng thời lượng của học sinh')+'</div>'+(failed?warn(failed+' học sinh chưa đọc được nhật ký. Tổng chỉ gồm dữ liệu đọc thành công.'):'')+'<div class="nm-table-wrap" style="margin-top:14px"><table class="nm-table"><thead><tr>'+['Học sinh','Từ vựng','Ngữ pháp','Tổng tự học','Phiên','Ngày','Trạng thái','Báo cáo'].map(h=>'<th>'+html(h)+'</th>').join('')+'</tr></thead><tbody>'+cells+'</tbody></table></div>'+(!rows.length?cap('Lớp chưa có học sinh.'):'')+cap('Tổng tự học không cộng trùng các phiên diễn ra đồng thời. Chưa ghi nhận không đồng nghĩa học sinh không học. Bài tập được giao nằm trong báo cáo riêng từng học sinh.')+'</section>';
+  root.querySelectorAll('[data-nm-overview-sid]').forEach(btn=>btn.onclick=()=>{if(!safe(c,token))return;selected=btn.dataset.nmOverviewSid;overviewActive=false;renderList();report();});
+ }
  async function report(){
+  overviewActive=false;
   const token=++seq,c=classes.find(x=>x.id===choice),s=students.find(s=>s.id===selected),p=period(per.value);if(!ok(c)||!s)return;
   root.innerHTML='<section class="nm-section" role="status">Đang tải báo cáo '+html(s.name)+'…</section>';
   try{
@@ -168,8 +181,8 @@ async function manager(){
    el('nmPrint').onclick=()=>{if(!safe(c,token))return;root.querySelectorAll('details').forEach(d=>d.open=true);document.body.classList.add('nm-printing');try{window.print();}finally{document.body.classList.remove('nm-printing');}};
   }catch(e){console.error('Learning report unavailable',e);if(safe(c,token))root.innerHTML='<section class="nm-section">'+warn('Chưa tải được báo cáo. Hãy kiểm tra kết nối và quyền truy cập, rồi chọn làm mới.')+'</section>';}
  }
- cls.onchange=()=>{preferredStudent='';search.value='';load();};per.onchange=()=>{if(selected)report();};search.oninput=renderList;
- el('nmRefresh').onclick=()=>{preferredStudent=selected;load();};
+ cls.onchange=()=>{preferredStudent='';search.value='';load();};per.onchange=()=>{if(selected)report();else if(overviewActive)overview();};overviewButton.onclick=overview;search.oninput=renderList;
+ el('nmRefresh').onclick=()=>{preferredStudent=selected;load(overviewActive);};
  if(classes.some(c=>c.id===preferredClass))cls.value=preferredClass;
  else if(classes.some(c=>c.id===cloud.classId))cls.value=cloud.classId;
  else if(classes.length===1)cls.value=classes[0].id;
