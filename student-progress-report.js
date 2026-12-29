@@ -292,5 +292,6 @@ unitReport=async function(){
 };
 
 // Testable pure report calculations, without exporting any student data.
+if(window.NM_STUDENT_REPORT_TEST!==true)window.NMProgressRead=Object.freeze({loadClass:(c,alive)=>assignmentsAndRoster(c,()=>classOK(c)&&alive()),summarize:studentSummary,duration,durationText,when,leaveReason,tMs});
 if(window.NM_STUDENT_REPORT_TEST===true)window.NMStudentReportTest={studentSummary,studentEvents,duration,studentText,cardMarkup,loadLessons};
 })();

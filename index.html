@@ -211,7 +211,7 @@ footer{background:transparent;color:#867365}a:focus-visible,button:focus-visible
 <nav class="primary-nav" aria-label="Điều hướng chính"><button type="button" id="studentInboxNav" class="task-inbox-nav" data-page="myAssignments" hidden>🔔 Bài được giao</button><button data-page="library" class="active"><span aria-hidden="true">▤</span> Phiếu bài tập</button><button data-page="history"><span aria-hidden="true">✓</span> Kết quả</button><button data-page="report"><span aria-hidden="true">▥</span> Báo cáo chi tiết</button></nav>
 <button class="role" id="role"><span class="avatar">NM</span><span><b>Đăng nhập giáo viên</b><small>Đăng nhập Google</small></span><span class="chev">→</span></button>
 <span id="crumb" hidden>Phiếu bài tập</span></header>
-<nav class="staff-nav" data-staff hidden aria-label="Quản lý giáo viên"><button data-page="classes">Lớp học</button><button data-page="dashboard">Kết quả lớp</button><button data-page="unitReport">Báo cáo Unit &amp; nhắc hạn</button><button data-page="builder">＋ Tạo phiếu</button><button data-page="teachers" data-admin hidden>Quản lý giáo viên</button></nav>
+<nav class="staff-nav" data-staff hidden aria-label="Quản lý giáo viên"><button data-page="classes">Lớp học</button><button data-page="dashboard">Kết quả lớp</button><button data-page="unitReport">Báo cáo Unit &amp; nhắc hạn</button><button data-page="studyManager">Quản lý học tập</button><button data-page="builder">＋ Tạo phiếu</button><button data-page="teachers" data-admin hidden>Quản lý giáo viên</button></nav>
 <main id="app" tabindex="-1"><section class="panel" role="status"><h2>Đang tải thư viện bài tập…</h2><p>Nếu trang không tự mở, vui lòng tải lại.</p><noscript><p>Vui lòng bật JavaScript để sử dụng phiếu bài tập.</p></noscript></section></main><footer>© NgocMinh English · Hệ thống học tập trực tuyến</footer></div></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="phonics-pronunciation.js?v=1"></script>
@@ -3706,5 +3706,7 @@ const oldMyAssignments=myAssignments;myAssignments=async function(){await oldMyA
 <script src="global-success4-preview.js?v=20261229-2"></script>
 <script src="global-success4-live.js?v=20261229-4"></script>
 <script src="tab-awareness.js?v=20261229-2"></script>
-<script src="student-progress-report.js?v=20261229-3"></script>
+<script src="student-progress-report.js?v=20261229-4"></script>
+<script src="study-session-tracker.js?v=20261229-1"></script>
+<script src="learning-management.js?v=20261229-1"></script>
 </body></html>
