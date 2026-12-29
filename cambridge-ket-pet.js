@@ -95,10 +95,23 @@ async function classPanel(){
   }catch(e){togg.textContent='Chưa có quyền Firebase';togg.disabled=true}
  }
 }
+function orderPlan(){return isStudent()&&bundle?window.NMFlashOrder?.wordlist(LEVEL,HASH,bundle.topics):null}
+function chooseTopic(i){
+ if(!bundle?.topics[i])return catalog();
+ const p=orderPlan(),id='topic:'+i;
+ if(isStudent()&&!p?.allowed(id)){toast('Em cần hoàn thành chủ đề trước để mở chủ đề này.');return}
+ topic=i;card=p?p.firstMissing(id):0;flipped=false;showCard()
+}
 function catalog(){
- stop();topic=-1;flipped=false;heading();
+ stop();topic=-1;flipped=false;if(!bundle)return open();heading();
  if(staffAllowed())classPanel();
- const grid=add('div','wl-grid');bundle.topics.forEach((t,i)=>{const b=button('',()=>{topic=i;card=0;flipped=false;showCard()},'wl-topic');b.append(add('strong','',t.title),add('small','',t.cards.length+' thẻ →'));grid.append(b)});
+ const p=orderPlan();if(isStudent()&&!p)return showBlock('Chưa tải được quy tắc học theo thứ tự. Em hãy tải lại trang.');
+ if(p)app.append(add('p','nm-order-summary',window.NMFlashOrder.summary(p,'chủ đề')));
+ const grid=add('div','wl-grid');bundle.topics.forEach((t,i)=>{
+  const b=button('',()=>chooseTopic(i),'wl-topic');b.append(add('strong','',p?(i+1)+'. '+t.title:t.title),add('small','',t.cards.length+' thẻ →'));
+  if(p){const st=p.status('topic:'+i);b.disabled=!st.allowed;b.classList.toggle('nm-order-locked',!st.allowed);b.classList.toggle('nm-order-done',st.complete);b.append(add('small','nm-order-status',window.NMFlashOrder.statusText(st)))}
+  grid.append(b)
+ });
  app.append(add('h2','','Chọn chủ đề'),grid)
 }
 function assetKey(word){const index=window.AS_FLASH_INDEX||{},lower=word.toLowerCase();return index[word]?word:index[lower]?lower:Object.keys(index).find(k=>k.toLowerCase()===lower)}
@@ -136,16 +149,29 @@ async function play(c,status,credit,b){
  }catch(e){if(status.isConnected)status.replaceChildren(document.createTextNode('Không phát được bản thu. '),link('Nghe trên Cambridge Dictionary',dictLink(c)))}finally{clearTimeout(timer);if(b.isConnected){b.disabled=false;if(status.textContent==='Đang tìm bản thu…')status.replaceChildren(link('Nghe trên Cambridge Dictionary',dictLink(c)))}}
 }
 function showCard(){
- stop();heading();if(!bundle||topic<0)return catalog();const t=bundle.topics[topic],c=t.cards[card];
+ stop();heading();if(!bundle||topic<0)return catalog();const t=bundle.topics[topic],p=orderPlan(),id='topic:'+topic;
+ if(isStudent()&&!p?.allowed(id))return catalog();
+ if(p&&card>0){const st=p.status(id),deck=p.lookup.get(id);if(deck.keys.slice(0,card).some(k=>!st.saved.has(k))){card=p.firstMissing(id);flipped=false}}
+ const c=t.cards[card],last=card===t.cards.length-1;
  const top=add('div','wl-toolbar');top.append(button('‹ Tất cả chủ đề',catalog,'back'),add('strong','',t.title),add('span','muted',(card+1)+'/'+t.cards.length));app.append(top);
- const flip=button('',()=>{flipped=!flipped;showCard()},'wl-flip '+(flipped?'wl-back':'wl-front'));flip.setAttribute('aria-label',flipped?'Lật sang mặt tiếng Anh':'Lật sang mặt nghĩa tiếng Việt');
+ const flip=button('',()=>{if(p&&!flipped&&!p.mark(id,card)){toast('Em cần học lần lượt từng thẻ.');return}flipped=!flipped;showCard()},'wl-flip '+(flipped?'wl-back':'wl-front'));flip.setAttribute('aria-label',flipped?'Lật sang mặt tiếng Anh':'Lật sang mặt nghĩa tiếng Việt');
  const credit=add('p','wl-credit muted mini');if(flipped){const visual=add('div','wl-visual');flip.append(visual,add('strong','wl-meaning',c.vi),add('small','','Bấm để lật lại'));picture(c,visual,credit)}else{flip.append(add('strong','wl-word',c.word),add('span','wl-pos',c.pos+(posText(c.pos)?' · '+posText(c.pos):'')),add('span','wl-ipa',c.ipa),add('small','','Bấm để xem nghĩa'))}
  const brandSource=document.querySelector('.topbar .nm-logo');if(brandSource?.src){const mark=add('img','wl-brand-mark');mark.src=brandSource.src;mark.alt='NgocMinh English';mark.draggable=false;flip.append(mark)}
  const panel=add('section','wl-study');panel.append(flip,credit);if(flipped){for(const value of [c.example,c.family,c.note])if(value)panel.append(add('p','muted mini',value));}
  const foot=add('div','wl-toolbar'),status=add('p','muted mini'),audioCredit=add('p','wl-credit muted mini');const hear=button('🔊 Nghe phát âm',()=>play(c,status,audioCredit,hear),'btn yellow');
- const prev=button('← Trước',()=>move(-1)),next=button('Tiếp →',()=>move(1));prev.disabled=card===0;next.disabled=card===t.cards.length-1;foot.append(prev,hear,next);panel.append(foot,status,audioCredit);app.append(panel);
+ const prev=button('← Trước',()=>move(-1)),next=button(p&&last?(topic===bundle.topics.length-1?'✓ Hoàn thành bộ từ':'Chủ đề tiếp theo →'):'Tiếp →',()=>move(1));prev.disabled=card===0;next.disabled=p?!p.seen(id,card):last;foot.append(prev,hear,next);
+ if(p){const progress=add('p','nm-order-card',window.NMFlashOrder.cardStatus(p,id,card));progress.setAttribute('role','status');panel.append(progress)}
+ panel.append(foot,status,audioCredit);app.append(panel);
 }
-async function move(delta){if(isStudent()){try{if(!await canStudent()){if(current!==PAGE)return;reset();return showBlock('Giáo viên đã đóng Wordlist cho lớp của em.')}}catch(e){reset();return showBlock('Không thể xác minh quyền đọc Wordlist.')}}if(current!==PAGE||!bundle||topic<0)return;card=Math.max(0,Math.min(bundle.topics[topic].cards.length-1,card+delta));flipped=false;showCard()}
+async function move(delta){
+ const oldBundle=bundle,oldTopic=topic,oldCard=card;
+ if(isStudent()){try{if(!await canStudent()){if(current!==LEVEL+'Wordlist')return;reset();return showBlock('Giáo viên đã đóng Wordlist cho lớp của em.')}}catch(e){if(current!==LEVEL+'Wordlist')return;reset();return showBlock('Không thể xác minh quyền đọc Wordlist.')}}
+ if(current!==LEVEL+'Wordlist'||!bundle||topic<0||bundle!==oldBundle||topic!==oldTopic||card!==oldCard)return;
+ const p=orderPlan(),id='topic:'+topic;
+ if(isStudent()&&!p?.allowed(id))return catalog();
+ if(p&&delta>0){if(!p.seen(id,card))return;if(card===bundle.topics[topic].cards.length-1){if(!p.status(id).complete)return catalog();return topic+1<bundle.topics.length?chooseTopic(topic+1):catalog()}}
+ card=Math.max(0,Math.min(bundle.topics[topic].cards.length-1,card+delta));flipped=false;showCard()
+}
 pages[PAGE]=TITLE;
 const oldRender=render;render=function(){if(current===PAGE){if(bundle)return topic<0?catalog():showCard();return open()}return oldRender()};
 const oldClear=clearPrivate;clearPrivate=function(){reset();return oldClear()};
