@@ -190,13 +190,13 @@ function cardMarkup(st,num,key,scope){
  metric(st.cells.length,'Bài được giao')+metric(st.submitted,'Đã nộp')+metric(st.notSubmitted.length,'Chưa nộp',overdue>0)+metric(countLabel(st.leave,st.incomplete),'Rời tab / cửa sổ',st.leave>0)+'</div>'+
  '<div class="sr-subline"><span>Quá hạn: <b>'+overdue+'</b></span><span>Điểm TB: <b>'+esc(st.average)+(st.average==='—'?'':'/10')+'</b></span><span>Gián đoạn khác: <b>'+esc(countLabel(st.other,st.incomplete))+'</b></span>'+(st.unknownDuration?'<span>Chưa có thời lượng: <b>'+st.unknownDuration+' lượt</b></span>':'')+'</div>'+
  (st.unverified?notice(st.unverified+' bài cần đối chiếu tình trạng nộp, chưa tính vào số bài chưa nộp.'):st.uncertain?notice('Có bài nộp chưa khớp hoặc trùng kết quả; cần đối chiếu trước khi xác nhận.'): '')+
- (st.incomplete?notice('Lịch sử rời bài chưa tải đầy đủ; chỉ hiển thị số lượt đã ghi nhận được.'): '')+eventGroups(st)+reminders(st,scope==='reminder')+lessonList(st)+'</div></article>';
+ (st.incomplete?notice('Lịch sử rời bài chưa tải đầy đủ; chỉ hiển thị số lượt đã ghi nhận được.'): '')+'<details class="sr-fold" data-sr-study="'+key+'"><summary>Nhật ký tự học từ vựng &amp; ngữ pháp</summary><div class="sr-fold-content" data-sr-study-panel><p>Đang chuẩn bị nhật ký học tập…</p></div></details>'+eventGroups(st)+reminders(st,scope==='reminder')+lessonList(st)+'</div></article>';
 }
 
 unitReport=async function(){
  if(!isStaff())return route('login');
  const classes=cloud.classes.filter(classOK).sort((a,b)=>String(a.name).localeCompare(String(b.name),'vi',{numeric:true}));
- app.innerHTML='<div class="page-heading"><h1>Báo cáo học sinh &amp; nhắc hạn</h1><p>Chọn lớp để xem từng học sinh, bài được giao, điểm, bài cần nhắc và lịch sử rời bài.</p></div>'+
+ app.innerHTML='<div class="page-heading"><h1>Báo cáo học sinh &amp; nhắc hạn</h1><p>Chọn lớp để xem bài được giao, điểm, bài cần nhắc, lịch sử rời bài và nhật ký tự học của từng học sinh.</p></div>'+
  '<section class="panel sr-top"><div class="sr-controls"><label class="field">Lớp học<select id="srClass"><option value="">Chọn lớp</option>'+classes.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join('')+'<option value="*">Tất cả lớp · nhắc hạn</option></select></label>'+
  '<label class="field">Phạm vi<select id="srScope"><option value="all">Tất cả bài được giao</option><option value="reminder">Đến hạn trong 24h / quá hạn</option></select></label>'+
  '<label class="field">Tìm học sinh<input id="srSearch" type="search" placeholder="Nhập tên học sinh…" autocomplete="off"></label><button type="button" class="btn light small" id="srRefresh">Làm mới</button></div>'+
@@ -259,6 +259,17 @@ unitReport=async function(){
    };
   }
   if(!root.children.length)root.innerHTML='<div class="panel"><p>Không có lớp cần nhắc hạn trong phạm vi đã chọn.</p></div>';
+  root.querySelectorAll('[data-sr-study]').forEach(d=>{
+   let opened=false;
+   d.ontoggle=()=>{
+    if(!d.open||opened||!valid()||!d.isConnected)return;
+    const record=byKey.get(d.dataset.srStudy),panel=d.querySelector('[data-sr-study-panel]');
+    if(!record||!classOK(record.c)||!panel)return;
+    if(!window.NMStudyReports?.mount){panel.textContent='Chưa tải được chức năng nhật ký. Hãy tải lại trang rồi mở mục này.';return;}
+    opened=true;
+    window.NMStudyReports.mount(record.c,record.st.s.id,panel,()=>valid()&&d.isConnected&&classOK(record.c));
+   };
+  });
   root.querySelectorAll('[data-sr-copy]').forEach(b=>b.onclick=()=>{
    const record=byKey.get(b.dataset.srCopy);if(valid()&&record&&classOK(record.c)&&record.st.s.consent&&record.st.s.zalo)copyPrivate(studentText(record.c,scopeLabel(),record.st),'báo cáo học sinh');
   });

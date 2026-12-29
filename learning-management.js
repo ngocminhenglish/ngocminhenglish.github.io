@@ -73,6 +73,37 @@ function drawStudy(st,p){
  const shared='<section class="nm-section"><h3>Lịch tự học theo ngày</h3><div class="nm-metrics">'+metric(secs(st.total),'Tổng thời lượng không trùng')+metric(st.days+' ngày','Có thời lượng ghi nhận')+metric(st.sessions.length+' phiên','Phiên tự học')+'</div><div class="nm-daily" aria-label="Thời gian tự học từng ngày">'+bars+'</div><div class="nm-legend"><span><i style="background:#346a50"></i>Từ vựng</span><span><i style="background:#b5884e"></i>Ngữ pháp</span></div>'+(st.daily.length?table(['Ngày','Từ vựng','Ngữ pháp','Tổng (không trùng)'],st.daily.map(d=>[date(d.day),secs(d.vocab),secs(d.grammar),secs(d.total)])):cap('Chưa có thời lượng tự học được ghi nhận.'))+cap('Chỉ ghi thời gian trong màn hình học, tạm dừng khi rời trang hoặc không tương tác 3 phút. Nếu đóng trang bất ngờ, giờ kết thúc chỉ là lần ghi nhận cuối. Không đồng nghĩa với mức độ ghi nhớ.')+'</section>';
  return ['vocab','grammar'].map((k,i)=>'<section class="nm-section"><h3>'+(i+2)+'. Tự học '+kindLabel(k).toLowerCase()+'</h3><div class="nm-metrics">'+metric(secs(st[k]),'Thời lượng ghi nhận')+metric(st.sessions.filter(s=>s.kind===k).length+' phiên','Số phiên')+metric(st.daily.filter(d=>d[k]>0).length+' ngày','Có hoạt động')+'</div>'+sessionRows(st,k)+'</section>').join('')+shared;
 }
+
+async function loadStudy(c,sid,p){
+ if(!ok(c)||!sid||!auth?.currentUser?.uid)throw Error('Không có quyền xem nhật ký.');
+ const viewer=auth.currentUser.uid;
+ const q=api.query(api.collection(db,'classes',c.id,'students',sid,'studySessions'),api.where('startedAt','>=',new Date(p.start-7200000)),api.where('startedAt','<',new Date(p.cutoff)),api.orderBy('startedAt','asc'));
+ const snap=await api.getDocsFromServer(q);
+ if(!ok(c)||auth?.currentUser?.uid!==viewer)throw Error('Phiên xem đã thay đổi.');
+ return studyStats(snap.docs.map(d=>d.data()),p);
+}
+function mountInlineStudy(c,sid,node,alive){
+ if(!ok(c)||!sid||!node?.isConnected||!alive())return;
+ const viewer=auth?.currentUser?.uid;
+ const safe=()=>node.isConnected&&alive()&&ok(c)&&auth?.currentUser?.uid===viewer;
+ node.innerHTML='<div class="nm-controls"><label class="field">Kỳ nhật ký<select data-nm-period><option value="week">Tuần này</option><option value="lastWeek">Tuần trước</option><option value="month">Tháng này</option><option value="lastMonth">Tháng trước</option></select></label><button type="button" class="btn light small" data-nm-refresh>Làm mới</button><button type="button" class="btn green small" data-nm-full>Báo cáo học tập đầy đủ / PDF</button></div><p class="nm-caption" data-nm-period-caption></p><div data-nm-study-content></div>';
+ const chooser=node.querySelector('[data-nm-period]'),refresh=node.querySelector('[data-nm-refresh]'),out=node.querySelector('[data-nm-study-content]'),caption=node.querySelector('[data-nm-period-caption]');
+ let seq=0;
+ async function load(){
+  if(!safe())return;
+  const token=++seq,p=period(chooser.value);
+  caption.textContent='Kỳ báo cáo: '+p.label;
+  out.innerHTML='<p role="status">Đang tải nhật ký tự học…</p>';
+  let stats=null;
+  try{stats=await loadStudy(c,sid,p);}catch(e){console.warn('Chưa tải được nhật ký:',e?.code||e?.message);}
+  if(!safe()||token!==seq)return;
+  out.innerHTML=drawStudy(stats,p)+(stats&&!stats.sessions.length?cap('Chưa có phiên tự học nào được lưu trong kỳ này. Nhật ký chỉ có từ khi bật tính năng; học sinh cần vào đúng tài khoản cá nhân và màn hình học. Không thể kết luận học sinh không học dựa vào dữ liệu chưa được ghi.'):'');
+ }
+ chooser.onchange=load;refresh.onclick=load;
+ node.querySelector('[data-nm-full]').onclick=()=>{if(safe())openReport(c.id,sid);};
+ load();
+}
+window.NMStudyReports=Object.freeze({mount:mountInlineStudy});
 function drawAssignments(st,p){
  const a=assignmentStats(st,p),x=st.cells.length;
  const flag=a.events.map(({title,e})=>[title,read.when(e.flaggedAt),read.durationText(e),read.duration(e)?read.when(e.returnedAt):'Chưa có giờ quay lại']);
@@ -127,7 +158,7 @@ async function manager(){
   const token=++seq,c=classes.find(x=>x.id===choice),s=students.find(s=>s.id===selected),p=period(per.value);if(!ok(c)||!s)return;
   root.innerHTML='<section class="nm-section" role="status">Đang tải báo cáo '+html(s.name)+'…</section>';
   try{
-   const studyPromise=api.getDocsFromServer(api.query(api.collection(db,'classes',c.id,'students',s.id,'studySessions'),api.where('startedAt','>=',new Date(p.start-7200000)),api.where('startedAt','<',new Date(p.cutoff)),api.orderBy('startedAt','asc'))).then(snap=>studyStats(snap.docs.map(d=>d.data()),p)).catch(()=>null);
+   const studyPromise=loadStudy(c,s.id,p).catch(()=>null);
    if(!cached){const result=await read.loadClass(c,()=>safe(c,token));if(!safe(c,token)||!result)return;cached=result;}
    const student=cached.roster.find(r=>r.id===s.id);if(!student)throw Error('Không còn dữ liệu học sinh');
    const st=read.summarize(cached.lessons,student,cached.roster),study=await studyPromise;if(!safe(c,token)||selected!==s.id)return;
