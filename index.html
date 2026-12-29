@@ -1422,7 +1422,7 @@ function gvCorrections(workList,manualList,patches,grade) {
   if(!done.length)continue;
   if(isManual){
    const all=w.stations.every(s=>s.questions?.length&&s.questions.every(q=>hasKey(q)&&!q.manual));
-   if(all){w.cat='grade'+grade;w.section='unit';w.manualAll=false;w.title=String(w.title||'').replace(/\s*[·–-]?\s*Luyện tập (?:chưa chấm(?: điểm)?|· cần giáo viên chấm)/gi,'').trim();manuals.splice(mi,1);works.push(w);promoted.push(id);}
+   if(all){w.cat='grade'+grade;w.section='unit';w.manualAll=false;w.title=String(w.title||'').replace(/\s*[·–-]?\s*Luyện tập (?:chưa chấm(?: điểm)?|· cần giáo viên chấm)/gi,'').trim()+' · Bài bổ sung';manuals.splice(mi,1);works.push(w);promoted.push(id);}
    else{manuals[mi]=w;}
   }else works[wi]=w;
   applied.push(...done.map(p=>({id:p.id,station:p.station,question:p.question,count:p.answers.length})));
