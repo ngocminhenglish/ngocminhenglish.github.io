@@ -96,6 +96,12 @@ async function classPanel(){
  }
 }
 function orderPlan(){return isStudent()&&bundle?window.NMFlashOrder?.wordlist(LEVEL,HASH,bundle.topics):null}
+window.addEventListener('nm-flash-sync',e=>{
+ if(!bundle||current!==LEVEL+'Wordlist'||!isStudent())return;
+ const p=orderPlan();if(!p||e.detail!==p.scopeId)return;
+ if(topic<0&&!p.loading?.()&&app.querySelector('.wl-grid'))catalog();
+ else if(topic>=0){const n=app.querySelector('.nm-order-card');if(n)n.textContent=window.NMFlashOrder.cardStatus(p,'topic:'+topic,card)}
+});
 function chooseTopic(i){
  if(!bundle?.topics[i])return catalog();
  const p=orderPlan(),id='topic:'+i;
@@ -107,6 +113,11 @@ function catalog(){
  if(staffAllowed())classPanel();
  const p=orderPlan();if(isStudent()&&!p)return showBlock('Chưa tải được quy tắc học theo thứ tự. Em hãy tải lại trang.');
  if(p)app.append(add('p','nm-order-summary',window.NMFlashOrder.summary(p,'chủ đề')));
+ if(p?.loading?.()){
+  const pending=bundle,page=current,uid=auth?.currentUser?.uid;
+  p.ready().then(()=>{if(bundle===pending&&current===page&&topic<0&&auth?.currentUser?.uid===uid)catalog()});
+  return;
+ }
  const grid=add('div','wl-grid');bundle.topics.forEach((t,i)=>{
   const b=button('',()=>chooseTopic(i),'wl-topic');b.append(add('strong','',p?(i+1)+'. '+t.title:t.title),add('small','',t.cards.length+' thẻ →'));
   if(p){const st=p.status('topic:'+i);b.disabled=!st.allowed;b.classList.toggle('nm-order-locked',!st.allowed);b.classList.toggle('nm-order-done',st.complete);b.append(add('small','nm-order-status',window.NMFlashOrder.statusText(st)))}
