@@ -1434,10 +1434,28 @@ function gvRawDataset(rows,grade){const groups=new Map();for(const r of rows){if
  const works=[],manuals=[];for(const [k,rs] of groups){const sorted=rs.sort((a,b)=>a.index-b.index);if(sorted.some((r,i)=>r.index!==i||typeof r.payload!=='string'))throw Error('Gói dữ liệu gốc bị thiếu phần');const d=JSON.parse(sorted.map(r=>r.payload).join(''));const fix=x=>k==='v2'?{...x,id:String(x.id).startsWith('v2-')?x.id:'v2-'+x.id,version:2}:x;works.push(...(d.worksheets||[]).filter(w=>w.cat==='grade'+grade).map(fix));manuals.push(...(d.globals?.['G'+grade+'_MANUAL']||[]).map(fix))}
  return {works,manuals};
 }
+
+function gvExportCurriculumButton(el,adapter){
+ const b=document.createElement('button');b.type='button';b.id='gv-export-all';b.textContent='Xuất worksheet lớp 6–9 (JSON)';const s=el.querySelector('#gv-status');s.before(b);
+ b.onclick=async()=>{if(!adapter.allowed())return;b.disabled=true;try{
+  const grades={};
+  for(const g of [6,7,8,9]){
+   if(!adapter.allowed())throw Error('Phiên quản trị đã hết hạn.');
+   s.textContent='Đang đọc kho worksheet lớp '+g+'…';
+   const rows=await adapter.rows(g),dataset=gvRawDataset(rows,g);
+   if(!dataset.works.length&&!dataset.manuals.length)throw Error('Không tìm thấy worksheet lớp '+g+'.');
+   grades[g]={works:dataset.works,manuals:dataset.manuals,verifiedOverlay:gvPatches(rows,g)};
+  }
+  if(!adapter.allowed())throw Error('Phiên quản trị đã hết hạn.');
+  const data={schema:1,site:location.hostname,exportedAt:new Date().toISOString(),scope:'worksheet only; private admin data',grades};
+  const url=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=location.hostname.split('.')[0]+'_worksheet_6-9.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+  s.textContent='Đã xuất worksheet lớp 6–9, không gồm hồ sơ học sinh, bài đã giao hay kết quả. Tệp có đáp án; chỉ gửi riêng cho người phụ trách.';
+ }catch(e){s.textContent='Chưa xuất được: '+(e.message||e.code||e)}finally{b.disabled=false}};
+}
 function gvMountPanel(container,adapter){
  if(!adapter.allowed()||!new URLSearchParams(location.search).has('kiem-tra')||document.getElementById('gv-repair-panel'))return;
  const el=document.createElement('section');el.className=adapter.cls;el.id='gv-repair-panel';el.innerHTML='<h2>Đối chiếu đáp án GV</h2><p>Kho riêng quản trị. Xem trước và chỉ lưu khi mọi câu khớp dữ liệu gốc. Không sửa bài đã giao hoặc điểm đã nộp.</p><input type="file" id="gv-file" accept=".json,application/json"><button type="button" id="gv-preview">Kiểm tra bản sửa</button> <button type="button" id="gv-apply" disabled>Lưu bản đã xác nhận</button><pre id="gv-status" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>';container.prepend(el);
- const file=el.querySelector('#gv-file'),preview=el.querySelector('#gv-preview'),apply=el.querySelector('#gv-apply'),status=el.querySelector('pre');let pending=null;
+ const file=el.querySelector('#gv-file'),preview=el.querySelector('#gv-preview'),apply=el.querySelector('#gv-apply'),status=el.querySelector('pre');let pending=null;gvExportCurriculumButton(el,adapter);
  file.onchange=()=>{pending=null;apply.disabled=true;status.textContent=''};
  preview.onclick=async()=>{pending=null;apply.disabled=true;preview.disabled=true;try{if(!adapter.allowed()||!file.files?.[0])throw Error('Chọn tệp bản sửa');const raw=await file.files[0].text(),p=JSON.parse(raw);if(raw.length>80000||p.schema!==1||![6,7,8,9].includes(p.grade)||!Array.isArray(p.patches)||!p.patches.length)throw Error('Tệp bản sửa không hợp lệ');const rows=await adapter.rows(p.grade),targets=rows.filter(r=>/^\d+$/.test(r.id)&&r.index===0);if(targets.length!==1)throw Error('Không thấy phần đầu gói gốc');if(rows.some(r=>r.gvVerified&&r.gvVerified!==raw))throw Error('Đã có bản sửa khác. Không ghi đè.');const d=gvRawDataset(rows,p.grade),out=gvCorrections(d.works,d.manuals,p.patches,p.grade);status.textContent='Khớp '+out.applied.length+'/'+p.patches.length+' vị trí; '+out.applied.reduce((n,r)=>n+r.count,0)+' câu sau tách. Chuyển sang tự chấm: '+out.promoted.length+' bài.\n'+out.rejected.join('\n');if(out.applied.length!==p.patches.length||out.rejected.length)throw Error('Dừng vì chưa khớp toàn bộ');pending={raw,grade:p.grade,target:targets[0].id};apply.disabled=false;}catch(e){status.textContent+='\n'+(e.message||e.code||e);pending=null;}finally{preview.disabled=false}};
  apply.onclick=async()=>{if(!pending||!adapter.allowed()||!confirm('Lưu bản sửa vào thư viện riêng, không thay đổi bài đã giao?'))return;apply.disabled=true;preview.disabled=true;file.disabled=true;try{const x=pending,rows=await adapter.rows(x.grade),d=gvRawDataset(rows,x.grade),p=JSON.parse(x.raw),out=gvCorrections(d.works,d.manuals,p.patches,x.grade);if(out.applied.length!==p.patches.length||out.rejected.length||rows.some(r=>r.gvVerified&&r.gvVerified!==x.raw))throw Error('Dữ liệu đã thay đổi. Dừng lưu.');await adapter.save(x.grade,x.target,x.raw);const after=await adapter.rows(x.grade);if(after.find(r=>r.id===x.target)?.gvVerified!==x.raw)throw Error('Chưa xác nhận dữ liệu sau lưu');status.textContent+='\nĐã lưu và đọc lại đúng bản sửa. Tải lại trang để áp dụng.';pending=null;}catch(e){status.textContent+='\nChưa xác nhận lưu: '+(e.message||e.code||e)}finally{preview.disabled=false;file.disabled=false}};
