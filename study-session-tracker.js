@@ -54,8 +54,8 @@ function context(){
   const e=enrollment,uid=auth.currentUser.uid;let panel,kind,topic;
   if(current==='flashcards'&&active?.flash&&!active.assigned&&!active.preview&&active.cat===e.cat){
    panel=app.querySelector('.flash-panel,.opw-study,.as-study');kind='vocab';topic=(active.unit?active.unit+' · ':'')+(active.asLesson||active.title||active.letters||'Flashcards');
-  }else if(['startersWordlist','moversWordlist','flyersWordlist'].includes(current)){
-   panel=app.querySelector('.wl-study');kind='vocab';topic=current.replace('Wordlist','')+' Wordlist · '+(app.querySelector('.wl-toolbar strong,.wl-toolbar h2,.wl-head h2,h2')?.textContent||app.querySelector('h1')?.textContent||'Luyện từ vựng');
+  }else if(['startersWordlist','moversWordlist','flyersWordlist','ketWordlist','petWordlist'].includes(current)){
+   panel=app.querySelector('.wl-study');kind='vocab';topic=({ketWordlist:'KET',petWordlist:'PET'}[current]||current.replace('Wordlist',''))+' Wordlist · '+(app.querySelector('.wl-toolbar strong,.wl-toolbar h2,.wl-head h2,h2')?.textContent||app.querySelector('h1')?.textContent||'Luyện từ vựng');
   }else if(current==='category'&&courseId===e.cat&&['grammar','vocab'].includes(selectedMode)){
    panel=app.querySelector('.g6-theory');kind=selectedMode;topic=panel?.querySelector('h1')?.textContent;
   }else if(current==='category'&&courseId===e.cat&&courseId==='grade9'&&selectedMode==='grammarTopics'){
