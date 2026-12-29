@@ -133,7 +133,7 @@ async function manual(c,n,id){if(!isStaff()||!permitted()||!metadata[n])return;c
 }
 function gs4RootCatalog(c){
  if(c.id!==cat||!isStaff()||!permitted())return;
- const label=modeTitle(c,'gs4');app.innerHTML=asHeading(c,label,c.name+' · Global Success 4','gs4')+'<div class="as-folder-grid">'+[1,2].map(s=>asFolderCard('data-gs4-semester',s,'Học kỳ '+(s===1?'I':'II'),s===1?'Unit 1–10':'Unit 11–20 · Chưa có tài liệu','worksheet')).join('')+'</div>';
+ const label=modeTitle(c,'gs4');app.innerHTML=asHeading(c,label,c.name+' · Global Success 4','gs4')+'<div class="as-folder-grid">'+[1,2].map(s=>asFolderCard('data-gs4-semester',s,'Học kỳ '+(s===1?'I':'II'),s===1?'Unit 1–10':'Unit 11–20','worksheet')).join('')+'</div>';
  app.querySelectorAll('[data-gs4-semester]').forEach(b=>b.onclick=()=>gs4SemesterCatalog(c,0,Number(b.dataset.gs4Semester)));
 }
 function prevSemester(c,unit=0,semester=1){
@@ -153,11 +153,23 @@ async function gs4SemesterCatalog(c,unit=0,semester=unit>10?2:1){
 };
 function panel(){
  if(!isAdmin()||app.querySelector('#gs4Import')||!NUMBERS.length)return;
- app.insertAdjacentHTML('beforeend','<section class="panel" id="gs4Import"><h3>Đồng bộ kho Global Success 4 · Học kỳ I</h3><p>Chỉ quản trị viên nhập gói đã đối chiếu. Không ghi đè học liệu, quyền hoặc điểm cũ.</p><label class="field">Gói riêng JSON<input type="file" id="gs4Files" multiple accept=".json,application/json"></label><button class="btn yellow" type="button" id="gs4Sync" disabled>Đồng bộ Global Success 4</button> <button class="btn light" type="button" id="gs4Check">Kiểm tra kho riêng Global Success 4</button><p id="gs4Status" role="status"></p></section>');
+ app.insertAdjacentHTML('beforeend','<section class="panel" id="gs4Import"><h3>Đồng bộ kho Global Success 4 · Học kỳ I và II</h3><p>Chỉ quản trị viên nhập gói đã đối chiếu. Không ghi đè học liệu, quyền hoặc điểm cũ.</p><label class="field">Chọn gói đồng bộ JSON (một tệp gồm nhiều Unit hoặc từng Unit)<input type="file" id="gs4Files" multiple accept=".json,application/json"></label><button class="btn yellow" type="button" id="gs4Sync" disabled>Đồng bộ Global Success 4</button> <button class="btn light" type="button" id="gs4Check">Kiểm tra kho riêng Global Success 4</button><p id="gs4Status" role="status"></p></section>');
  const p=app.querySelector('#gs4Import'),f=p.querySelector('#gs4Files'),b=p.querySelector('#gs4Sync'),v=p.querySelector('#gs4Check'),s=p.querySelector('#gs4Status'),report=x=>s.textContent=x;
  f.onchange=()=>{b.disabled=!f.files?.length;report(f.files?.length+' tệp sẵn sàng.')};
  const busy=x=>{v.disabled=f.disabled=x;b.disabled=x||!f.files?.length};
- b.onclick=async()=>{if(!isAdmin())return;busy(true);const fs=[...f.files],done=[],seen=new Set(),progress=['',''],errors=[];let cursor=0,stopped=false;
+ b.onclick=async()=>{if(!isAdmin())return;busy(true);const fs=[],done=[],seen=new Set(),progress=['',''],errors=[];let cursor=0,stopped=false;
+  try{
+   for(const selected of [...f.files]){
+    const d=JSON.parse(await selected.text());
+    if(d.format==='global-success-grade4-private-bundle-v1'){
+     assert(Array.isArray(d.packages)&&d.packages.length>0&&d.packages.length<=20,'Gói tổng không hợp lệ.');
+     for(const raw of d.packages){assert(typeof raw==='string','Dữ liệu Unit không hợp lệ.');const unit=JSON.parse(raw);assert(valid(unit.test),'Unit chưa nằm trong danh mục.');fs.push(new File([raw],'gs4_u'+String(unit.test).padStart(2,'0')+'.json',{type:'application/json'}));}
+    }else fs.push(selected);
+   }
+   assert(fs.length>0&&fs.length<=20,'Chọn tối đa 20 Unit trong mỗi lần đồng bộ.');
+   const unique=new Set();
+   for(const file of fs){const bytes=await file.arrayBuffer(),d=JSON.parse(new TextDecoder().decode(bytes));assert(valid(d.test)&&!unique.has(d.test)&&await digest(bytes)===CFG[d.test].sha,'Gói không nằm trong danh mục đã xác minh hoặc chọn trùng.');validate(d,d.test);unique.add(d.test);}
+  }catch(e){report('Chưa đồng bộ: '+e.message);busy(false);return;}
   const refresh=()=>report('Đã đối chiếu '+done.length+'/'+fs.length+' gói. '+progress.filter(Boolean).join(' | '));
   const worker=async slot=>{while(!stopped){const i=cursor++;if(i>=fs.length)break;const file=fs[i];try{progress[slot]='Kiểm tra '+file.name;refresh();const d=JSON.parse(await file.text());assert(valid(d.test)&&!seen.has(d.test),'Gói không hợp lệ hoặc chọn trùng.');seen.add(d.test);
    const n=await importData(file,x=>{progress[slot]=x;refresh()});done.push(n);progress[slot]='';refresh()
@@ -167,6 +179,6 @@ function panel(){
  v.onclick=async()=>{if(!isAdmin())return;busy(true);try{const done=await verifyAll(report);report('Đã kiểm tra: '+done.map(name).join('; '))}catch(e){report('Chưa xác minh: '+e.message)}finally{busy(false)}};
 }
 const prevAccount=account;account=function(){prevAccount();panel()};
-const gs4OldCount=modeCount;modeCount=function(c,m){return c.id===cat&&m.id==='gs4'?'Học kỳ I · Unit 1–10':gs4OldCount(c,m)};
+const gs4OldCount=modeCount;modeCount=function(c,m){return c.id===cat&&m.id==='gs4'?'Học kỳ I và II · Unit 1–20':gs4OldCount(c,m)};
 window.GlobalSuccess4Live={load,loadAll,root:gs4RootCatalog};
 })();
