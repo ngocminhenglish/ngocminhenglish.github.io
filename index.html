@@ -1436,7 +1436,7 @@ function gvRawDataset(rows,grade){const groups=new Map();for(const r of rows){if
 }
 
 function gvExportCurriculumButton(el,adapter){
- const b=document.createElement('button');b.type='button';b.id='gv-export-all';b.textContent='Xuất worksheet lớp 6–9 (JSON)';const s=el.querySelector('#gv-status');s.before(b);
+ const b=document.createElement('button');b.type='button';b.id='gv-export-all';b.textContent='Xuất worksheet lớp 6–9 (JSON)';const s=el.querySelector('#gv-status');el.querySelector('#gv-file').before(b,document.createElement('hr'));
  b.onclick=async()=>{if(!adapter.allowed())return;b.disabled=true;try{
   const grades={};
   for(const g of [6,7,8,9]){
@@ -1453,7 +1453,7 @@ function gvExportCurriculumButton(el,adapter){
  }catch(e){s.textContent='Chưa xuất được: '+(e.message||e.code||e)}finally{b.disabled=false}};
 }
 function gvMountPanel(container,adapter){
- if(!adapter.allowed()||!new URLSearchParams(location.search).has('kiem-tra')||document.getElementById('gv-repair-panel'))return;
+ if(!adapter.allowed()||document.getElementById('gv-repair-panel'))return;
  const el=document.createElement('section');el.className=adapter.cls;el.id='gv-repair-panel';el.innerHTML='<h2>Đối chiếu đáp án GV</h2><p>Kho riêng quản trị. Xem trước và chỉ lưu khi mọi câu khớp dữ liệu gốc. Không sửa bài đã giao hoặc điểm đã nộp.</p><input type="file" id="gv-file" accept=".json,application/json"><button type="button" id="gv-preview">Kiểm tra bản sửa</button> <button type="button" id="gv-apply" disabled>Lưu bản đã xác nhận</button><pre id="gv-status" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>';container.prepend(el);
  const file=el.querySelector('#gv-file'),preview=el.querySelector('#gv-preview'),apply=el.querySelector('#gv-apply'),status=el.querySelector('pre');let pending=null;gvExportCurriculumButton(el,adapter);
  file.onchange=()=>{pending=null;apply.disabled=true;status.textContent=''};
