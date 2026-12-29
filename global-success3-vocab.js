@@ -49,9 +49,9 @@ async function openRec(c,signal){
 let playToken=0,controller=null;
 function stop(){playToken++;controller?.abort();controller=null;stopOpwAudio()}
 async function play(c,status,credit,b){
- stop();const token=playToken;controller=new AbortController();const timer=setTimeout(()=>controller?.abort(),7000);b.disabled=true;status.textContent='Đang tìm bản thu phát âm…';credit.replaceChildren();
+ stop();const token=playToken;controller=new AbortController();const request=controller;const timer=setTimeout(()=>request.abort(),7000);b.disabled=true;status.textContent='Đang tìm bản thu phát âm…';credit.replaceChildren();
  try{const a=await getAsset(c);const k=c.word.toLowerCase();let rec=a.audio||window.OPW1_AUDIO?.[k]||window.G9_NATIVE?.[k]||window.G8_NATIVE?.[k]||window.G7_NATIVE?.[k]||window.G6_NATIVE?.[k];
- if(!rec?.src)rec=await openRec(c,controller.signal).catch(()=>null);
+ if(!rec?.src)rec=await openRec(c,request.signal).catch(()=>null);
  if(token!==playToken||!status.isConnected)return;
  if(!rec?.src){status.replaceChildren(document.createTextNode('Chưa có bản thu phù hợp. '),dict(c));return}
  const player=new Audio(rec.src);opwPlayer=player;player.onended=()=>{if(status.isConnected)status.textContent=''};player.onerror=()=>{if(status.isConnected)status.replaceChildren(document.createTextNode('Chưa phát được bản thu. '),dict(c))};await player.play();
@@ -64,7 +64,7 @@ const oldFlash=flashcards;flashcards=function(){
  app.innerHTML='<button class="back" data-page="category">‹ Về danh sách Unit</button><div class="wl-toolbar"><strong>'+esc(w.unit)+' · '+esc(w.asLesson)+'</strong><span class="muted">Thẻ '+(vocabIndex+1)+' / '+w.flash.length+'</span></div>';
  const panel=add('section','wl-study'),flip=button('',()=>{vocabOpen=!vocabOpen;flashcards()},'wl-flip '+(vocabOpen?'wl-back':'wl-front')),credit=add('p','wl-credit muted mini');
  flip.setAttribute('aria-label',vocabOpen?'Lật sang mặt tiếng Anh':'Lật sang mặt nghĩa và hình ảnh');
- if(vocabOpen){const visual=add('div','wl-visual');flip.append(visual,add('strong','wl-meaning',c.vi),add('small','','Bấm để lật lại'));photo(c,visual,credit)}else{const en=add('strong','wl-word',c.word);en.lang='en';flip.append(en,add('span','wl-pos',c.pos+' · '+(asPos[c.pos]||c.pos)),add('span','wl-ipa',c.ipa),add('small','','Bấm để xem hình và nghĩa'))}
+ if(vocabOpen){const visual=add('div','wl-visual');flip.append(visual,add('strong','wl-meaning',c.vi),add('small','','Bấm để lật lại'));photo(c,visual,credit)}else{const en=add('strong','wl-word',c.word);en.lang='en';flip.append(en,add('span','wl-pos',c.pos+' · '+(({'v-ing':'động từ dạng -ing','gerund':'danh động từ','expr':'mẫu giao tiếp'}[c.pos]||asPos[c.pos]||c.pos))),add('span','wl-ipa',c.ipa),add('small','','Bấm để xem hình và nghĩa'))}
  const logo=document.querySelector('.topbar .nm-logo');if(logo?.src){const brand=add('img','wl-brand-mark');brand.src=logo.src;brand.alt='NgocMinh English';brand.draggable=false;flip.append(brand)}
  const progress=add('div','opw-progress'),p=add('span');p.style.width=((vocabIndex+1)/w.flash.length*100)+'%';progress.append(p);
  const status=add('p','muted mini'),audioCredit=add('p','wl-credit muted mini'),hear=button('🔊 Nghe phát âm',()=>play(c,status,audioCredit,hear),'btn yellow');
