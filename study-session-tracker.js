@@ -47,17 +47,17 @@ function makeTracker(o){
  }
  return {reconcile,stop,get status(){return status;}};
 }
-if(window.NM_STUDY_TEST===true){window.NMStudyTrackerTest={makeTracker,IDLE,BEAT,LIMIT};return;}
+if(window.NM_STUDY_TEST===true){window.NMStudyTrackerTest={makeTracker,context,IDLE,BEAT,LIMIT};return;}
 function context(){
  try{
   if(!isStudent()||isStaff()||!api||!db||!auth?.currentUser||!auth.currentUser.isAnonymous||!enrollment?.classId||!enrollment?.studentId)return null;
   const e=enrollment,uid=auth.currentUser.uid;let panel,kind,topic;
   if(current==='flashcards'&&active?.flash&&!active.assigned&&!active.preview&&active.cat===e.cat){
-   panel=app.querySelector('.flash-panel,.opw-study,.as-study');kind='vocab';topic=(active.unit?active.unit+' · ':'')+(active.asLesson||active.title||active.letters||'Flashcards');
+   panel=app.querySelector('.flash-panel #flipCard,.opw-study,.as-study,.wl-study .wl-flip,.mt-demo #mtFlip,.mt-demo .mt-card');kind='vocab';topic=(active.unit?active.unit+' · ':'')+(active.asLesson||active.title||active.letters||'Flashcards');
   }else if(['startersWordlist','moversWordlist','flyersWordlist','ketWordlist','petWordlist'].includes(current)){
-   panel=app.querySelector('.wl-study');kind='vocab';topic=({ketWordlist:'KET',petWordlist:'PET'}[current]||current.replace('Wordlist',''))+' Wordlist · '+(app.querySelector('.wl-toolbar strong,.wl-toolbar h2,.wl-head h2,h2')?.textContent||app.querySelector('h1')?.textContent||'Luyện từ vựng');
+   panel=app.querySelector('.wl-study .wl-flip');kind='vocab';topic=({startersWordlist:'Starters',moversWordlist:'Movers',flyersWordlist:'Flyers',ketWordlist:'KET',petWordlist:'PET'}[current])+' Wordlist · '+(app.querySelector('.wl-toolbar strong,.wl-toolbar h2,.wl-head h2,h2')?.textContent||app.querySelector('h1')?.textContent||'Luyện từ vựng');
   }else if(current==='category'&&courseId===e.cat&&['grammar','vocab'].includes(selectedMode)){
-   panel=app.querySelector('.g6-theory');kind=selectedMode;topic=panel?.querySelector('h1')?.textContent;
+   panel=app.querySelector('.g6-theory');kind=selectedMode;topic=(selectedMode==='vocab'?'Word Families · ':'')+(panel?.querySelector('h1')?.textContent||'');
   }else if(current==='category'&&courseId===e.cat&&courseId==='grade9'&&selectedMode==='grammarTopics'){
    panel=app.querySelector('#g9PracticeForm,#g9ReviewForm')||(g9Part==='theory'&&G9_TOPIC_LEARNING.has(g9Topic)?app.querySelector('.g9-topic-content'):null);
    kind='grammar';topic=panel?.querySelector('h2')?.textContent;
@@ -71,7 +71,7 @@ function context(){
 }
 const owner=c=>!!(isStudent()&&auth?.currentUser?.uid===c.uid&&enrollment?.studentId===c.sid&&enrollment?.classId===c.cid);
 function banner(state){
- if(!context())return;
+ if(!context()){app.querySelector('#nmStudyNotice')?.remove();return;}
  let el=app.querySelector('#nmStudyNotice');
  if(!el){el=document.createElement('p');el.id='nmStudyNotice';el.style.cssText='font-size:.85rem;color:#365344;background:#edf3ea;padding:10px 13px;border-radius:9px;margin:0 0 12px';app.prepend(el);}
  const text='Nhật ký học tập: thời gian tự học trong trang được lưu cho giáo viên. Tạm dừng khi rời trang hoặc không tương tác 3 phút. '+state;
@@ -84,7 +84,7 @@ const tr=makeTracker({
 });
 let suspended=false;
 const visible=()=>!suspended&&!document.hidden&&(navigator.maxTouchPoints>0||document.hasFocus());
-function sync(interaction=false){const c=context();tr.reconcile(c,visible(),interaction);if(c)banner(tr.status);}
+function sync(interaction=false){const c=context();tr.reconcile(c,visible(),interaction);banner(tr.status);}
 let queued=false;
 new MutationObserver(()=>{if(queued)return;queued=true;queueMicrotask(()=>{queued=false;sync();});}).observe(app,{childList:true,subtree:true});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)tr.stop('hidden');else sync();});
