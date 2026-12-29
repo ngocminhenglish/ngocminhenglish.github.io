@@ -83,7 +83,7 @@ async function importData(file,report){
 }
 async function getAsset(n,kind,k,count,cid,aid){
  assert(Number.isInteger(count)&&count>0&&count<100);
- const chunks=await Promise.all(Array.from({length:count},(_,i)=>api.getDocFromServer(kind==='assignment'?api.doc(db,'classes',cid,'assignments',aid,'globalSuccess3Media',k+'-'+i):ref(n,k+'-'+i))));
+ const chunks=await Promise.all(Array.from({length:count},(_,i)=>api.getDocFromServer(kind==='assignment'?api.doc(db,'classes',cid,'assignments',aid,'globalSuccess4Media',k+'-'+i):ref(n,k+'-'+i))));
  assert(chunks.every((s,i)=>s.exists()&&s.data().index===i&&typeof s.data().payload==='string'));
  const data=chunks.map(s=>s.data().payload).join('');assert(mediaOK(data));return data;
 }
@@ -95,11 +95,11 @@ async function verifyAll(report){
  const done=[];for(const n of NUMBERS){if(!await load(n))continue;const m=metadata[n],ids=Object.keys(m.counts);for(let i=0;i<ids.length;i+=4){await Promise.all(ids.slice(i,i+4).map(async k=>assert((await getAsset(n,'tasks',k,m.counts[k])).length===m.sizes[k])));report(name(n)+' · kiểm tra '+Math.min(i+4,ids.length)+'/'+ids.length)}done.push(n)}return done;
 }
 async function publish(w,cid,deadline){
- const c=getClass(cid);assert(isStaff()&&canManage(cid)&&c?.active&&!c.archived&&!!catForProgram(c.program)&&permitted(),'Chỉ giao đúng lớp được phân công.');
+ const c=getClass(cid);assert(isStaff()&&canManage(cid)&&c?.active&&!c.archived&&catForProgram(c.program)===cat&&permitted(),'Chỉ giao đúng lớp được phân công.');
  const media=await mediaFor(w);assert(canManage(cid)&&getClass(cid)?.active,'Quyền lớp đã thay đổi.');
  const a=api.doc(api.collection(db,'classes',cid,'assignments')),batch=api.writeBatch(db),body={...buildAssignmentRecord(w,cid),dueAt:deadline??null};
  let size=new TextEncoder().encode(JSON.stringify(body)).length;batch.set(a,body);
- for(const [k,v] of Object.entries(media))for(const r of records(k,v)){size+=r.payload.length+200;batch.set(api.doc(db,'classes',cid,'assignments',a.id,'globalSuccess3Media',r.id),{index:r.index,payload:r.payload})}
+ for(const [k,v] of Object.entries(media))for(const r of records(k,v)){size+=r.payload.length+200;batch.set(api.doc(db,'classes',cid,'assignments',a.id,'globalSuccess4Media',r.id),{index:r.index,payload:r.payload})}
  assert(size<8800000,'Bài vượt giới hạn dữ liệu giao một lần.');await batch.commit();return a;
 }
 const prevBulk=bulkPublishAssignments;bulkPublishAssignments=async function(ws,cid,deadline){if(!ws.some(task))return prevBulk(ws,cid,deadline);let done=0;for(const w of ws){try{if(task(w)){await publish(w,cid,deadline);done++}else{const r=await prevBulk([w],cid,deadline);done+=r.done;if(r.error)return {done,total:ws.length,error:r.error}}}catch(e){return {done,total:ws.length,error:e}}}return {done,total:ws.length}};
@@ -142,7 +142,7 @@ function prevSemester(c,unit=0,semester=1){
  app.querySelector('[data-gs4-back]').onclick=()=>gs4RootCatalog(c);
  app.querySelector('[data-gs4-sem-root]')?.addEventListener('click',()=>gs4SemesterCatalog(c,0,semester));
  app.querySelectorAll('[data-gs4-unit]').forEach(b=>b.onclick=()=>gs4SemesterCatalog(c,Number(b.dataset.gs4Unit)));
- if(unit&&list.length)asWireAssignment(c,list);
+ if(unit&&list.length){const select=app.querySelector('#asAssignClass');if(select){for(const opt of [...select.options])if(opt.value&&catForProgram(getClass(opt.value)?.program)!==cat)opt.remove();if(select.options.length===2)select.selectedIndex=1;}asWireAssignment(c,list);}
 }
 async function gs4SemesterCatalog(c,unit=0,semester=unit>10?2:1){
  if(c.id!==cat||!isStaff()||!permitted())return prevSemester(c,unit,semester);
