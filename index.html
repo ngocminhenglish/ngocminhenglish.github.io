@@ -1396,12 +1396,12 @@ document.addEventListener('click',e=>{
 },true);
 async function readBundle(cat,kind){
  const snap=await api.getDocsFromServer(api.collection(db,'curriculum',cat,kind));if(snap.empty)throw Error('Thư viện chưa được đồng bộ');
- const legacy=[],v2=[],as2=[],as3=[],as4=[],topicRows=new Map();
- for(const d of snap.docs){if(cat==='starters'&&kind==='learning'&&/^wl-starters-\d+$/.test(d.id))continue;const row=d.data();const g9m=cat==='grade9'&&d.id.match(/^g9topic-(\d{2})-\d+$/);if(g9m){const n=Number(g9m[1]);if(n>=1&&n<=25){if(!topicRows.has(n))topicRows.set(n,[]);topicRows.get(n).push(row)}continue;}if(kind==='tasks'&&/^as4-\d+$/.test(d.id))as4.push(row);else if(kind==='tasks'&&/^as3-\d+$/.test(d.id))as3.push(row);else if(kind==='tasks'&&/^as2-\d+$/.test(d.id))as2.push(row);else if(kind==='tasks'&&/^v2-\d+$/.test(d.id))v2.push(row);else legacy.push(row);}
+ const legacy=[],v2=[],as2=[],as3=[],as4=[],gs3v=[],topicRows=new Map();
+ for(const d of snap.docs){if(cat==='starters'&&kind==='learning'&&/^wl-starters-\d+$/.test(d.id))continue;const row=d.data();if(cat==='grade3'&&kind==='learning'&&d.id==='gs3-vocab-0'){gs3v.push(row);continue;}const g9m=cat==='grade9'&&d.id.match(/^g9topic-(\d{2})-\d+$/);if(g9m){const n=Number(g9m[1]);if(n>=1&&n<=25){if(!topicRows.has(n))topicRows.set(n,[]);topicRows.get(n).push(row)}continue;}if(kind==='tasks'&&/^as4-\d+$/.test(d.id))as4.push(row);else if(kind==='tasks'&&/^as3-\d+$/.test(d.id))as3.push(row);else if(kind==='tasks'&&/^as2-\d+$/.test(d.id))as2.push(row);else if(kind==='tasks'&&/^v2-\d+$/.test(d.id))v2.push(row);else legacy.push(row);}
  const parse=rows=>JSON.parse(rows.sort((a,b)=>a.index-b.index).map(x=>x.payload).join(''));
  const data=legacy.length?parse(legacy):{worksheets:[]};if(!data||!Array.isArray(data.worksheets))throw Error('Dữ liệu lỗi');
  if(cat==='grade9'){for(const [n,rows] of topicRows){try{const p=parse(rows);if(p.topic!==n)continue;if(kind==='learning'&&Array.isArray(p.theory)){G9_TOPIC_LEARNING.set(n,p.theory);G9_TOPIC_PRACTICE.set(n,Array.isArray(p.practice)?p.practice.filter(w=>w.cat==='grade9'&&w.g9Topic===n&&w.section==='topicworksheet'):[]);G9_TOPIC_REVIEW.set(n,Array.isArray(p.review)?p.review:[]);}if(kind==='tasks'&&Array.isArray(p.worksheets)){const add=p.worksheets.filter(w=>w.cat==='grade9'&&w.section==='topicworksheet'&&w.g9Topic===n&&w.id.startsWith('g9topic-')&&Array.isArray(w.stations));worksheets=worksheets.filter(w=>!add.some(x=>x.id===w.id)).concat(add);G9_TOPIC_REVIEW.set(n,Array.isArray(p.review)?p.review:[])}}catch(e){console.error('Chuyên đề '+n,e)}}}
- const scoped=data.worksheets.filter(w=>w.cat===cat);
+ const scoped=data.worksheets.filter(w=>w.cat===cat);if(gs3v.length){const extra=parse(gs3v);if(Array.isArray(extra.worksheets))scoped.push(...extra.worksheets.filter(w=>w.cat==='grade3'&&w.gs3Vocab===true&&/^gs3-vocab-u\d{2}$/.test(w.id)&&Array.isArray(w.flash)&&w.flash.length&&Array.isArray(w.stations)));}
  worksheets=worksheets.filter(w=>!scoped.some(x=>x.id===w.id)).concat(scoped);
  Object.assign(window,data.globals||{});
  if(cat==='grade3'&&kind==='tasks'&&as2.length){
@@ -3061,7 +3061,7 @@ const as4AccountBase=account;account=function(){as4AccountBase();if(isAdmin()&&P
 <script src="flyers-books-live.js?v=20261227-flyers1"></script>
 <script src="global-success3-config.js?v=20261227-gs3hk2"></script>
 <script src="global-success3-preview.js?v=20261227-gs3hk2"></script>
-<script src="global-success3-live.js?v=20261229-vocab-review"></script>
+<script src="global-success3-live.js?v=20261229-gs3orig"></script>
 <script src="academy-activity-digital.js?v=20261228-ref2"></script>
 <script src="academy-digitized-store.js?v=20261227-dig1"></script>
 <script>
@@ -3698,4 +3698,5 @@ const oldMyAssignments=myAssignments;myAssignments=async function(){await oldMyA
 @media(max-width:540px){.wl-study .wl-flip{min-height:300px;padding:66px 18px 18px}.wl-study .wl-brand-mark{width:60px;height:60px;top:4px;right:8px}.wl-study .wl-photo{width:min(200px,100%)}.wl-study .wl-picture{max-height:200px}}
 </style>
 <script src="wordlist-photos-v2.js?v=20261228-4"></script>
+<script src="global-success3-vocab.js?v=20261229-1"></script>
 </body></html>

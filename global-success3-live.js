@@ -138,20 +138,10 @@ const prevSemester=gs3SemesterCatalog;gs3SemesterCatalog=async function(c,unit=0
  if(unit&&metadata[unit]){const ms=metadata[unit].tasks.filter(t=>!t.questions.length);if(ms.length){app.insertAdjacentHTML('beforeend','<section class="panel" data-protected-material><h3>Phần giáo viên đánh giá</h3><p>Không tính vào điểm tự chấm để tránh chấm oan.</p>'+ms.map(t=>'<button class="btn light" data-gs3-manual="'+esc(t.id)+'">'+esc(t.name)+'</button>').join(' ')+'</section>');app.querySelectorAll('[data-gs3-manual]').forEach(b=>b.onclick=()=>manual(c,unit,b.dataset.gs3Manual))}}
  }catch(e){if(anchor.isConnected){anchor.textContent='Chưa tải được kho riêng: '+e.message;const b=document.createElement('button');b.className='btn light';b.textContent='Thử lại';b.onclick=()=>gs3SemesterCatalog(c,unit,semester);anchor.append(b)}}
 };
-function vocabularyReview(p){
- if(!isAdmin()||hali)return;
- const box=document.createElement('details');box.innerHTML='<summary>Rà soát nguồn từ vựng theo Unit</summary><p>Chỉ quản trị viên. Hiển thị văn bản nguồn học liệu để đối chiếu từ vựng, không thay đổi bài tập hay kết quả.</p><button type="button" class="btn light" id="gs3VocabRead">Đọc danh mục Unit 1–20</button><p id="gs3VocabStatus" role="status"></p><label class="field">Nguồn đối chiếu<textarea id="gs3VocabSource" readonly rows="12"></textarea></label>';p.append(box);
- const b=box.querySelector('button'),out=box.querySelector('textarea'),status=box.querySelector('[role=status]');
- b.onclick=async()=>{if(!isAdmin()||!permitted())return;b.disabled=true;out.value='';try{await loadAll();if(!isAdmin()||!permitted()||!box.isConnected)return;
- const result={};for(const n of NUMBERS){const m=metadata[n];if(!m)continue;result[n]=m.tasks.map(t=>({name:t.name,prompt:t.prompt,items:[...new Set(t.questions.flatMap(q=>[q.q,...(q.o||[]),...(q.a||[]).filter(a=>typeof a==='string'&&a.length<=42&&!/^[0-9a-dA-D]+$/.test(a))]).filter(x=>typeof x==='string'&&x.trim()&&x.length<=400))]}));}
- out.value=JSON.stringify(result);status.textContent='Đã đọc '+Object.keys(result).length+' Unit từ kho nguồn.';
- }catch(e){status.textContent='Chưa đọc được: '+e.message}finally{b.disabled=false}}
-}
 function panel(){
  if(!isAdmin()||app.querySelector('#gs3Import')||!NUMBERS.length)return;
  app.insertAdjacentHTML('beforeend','<section class="panel" id="gs3Import"><h3>Đồng bộ kho Global Success 3 · Học kỳ I và II</h3><p>Chỉ quản trị viên nhập gói đã đối chiếu. Không ghi đè học liệu, quyền hoặc điểm cũ.</p><label class="field">Gói riêng JSON<input type="file" id="gs3Files" multiple accept=".json,application/json"></label><button class="btn yellow" type="button" id="gs3Sync" disabled>Đồng bộ Global Success 3</button> <button class="btn light" type="button" id="gs3Check">Kiểm tra kho riêng Global Success 3</button><p id="gs3Status" role="status"></p></section>');
  const p=app.querySelector('#gs3Import'),f=p.querySelector('#gs3Files'),b=p.querySelector('#gs3Sync'),v=p.querySelector('#gs3Check'),s=p.querySelector('#gs3Status'),report=x=>s.textContent=x;
- vocabularyReview(p);
  f.onchange=()=>{b.disabled=!f.files?.length;report(f.files?.length+' tệp sẵn sàng.')};
  const busy=x=>{v.disabled=f.disabled=x;b.disabled=x||!f.files?.length};
  b.onclick=async()=>{if(!isAdmin())return;busy(true);const fs=[...f.files],done=[],seen=new Set(),progress=['',''],errors=[];let cursor=0,stopped=false;
