@@ -74,6 +74,45 @@ function drawStudy(st,p){
  return ['vocab','grammar'].map((k,i)=>'<section class="nm-section"><h3>'+(i+2)+'. Tự học '+kindLabel(k).toLowerCase()+'</h3><div class="nm-metrics">'+metric(secs(st[k]),'Thời lượng ghi nhận')+metric(st.sessions.filter(s=>s.kind===k).length+' phiên','Số phiên')+metric(st.daily.filter(d=>d[k]>0).length+' ngày','Có hoạt động')+'</div>'+sessionRows(st,k)+'</section>').join('')+shared;
 }
 
+
+const vocabLevel=k=>/^grade[1-9]$/.test(k)?'Flashcards lớp '+k.slice(5):({starters:'Starters Wordlist',movers:'Movers Wordlist',flyers:'Flyers Wordlist',ket:'KET Wordlist',pet:'PET Wordlist'}[k]||'');
+function parseVocabProgress(docs){
+ const by=new Map();
+ for(const doc of docs){
+  const r=doc.data(),name=vocabLevel(r.level);if(!name||!Array.isArray(r.groups)||r.groups.length>160||!Array.isArray(r.seen))continue;
+  const groups=r.groups.filter(g=>g&&typeof g.id==='string'&&typeof g.title==='string'&&Number.isInteger(g.done)&&Number.isInteger(g.total)&&g.total>0&&g.done>=0&&g.done<=g.total);
+  if(!groups.length||!groups.some(g=>g.done>0))continue;
+  const seenAt=stamp(r.updatedAt);if(!seenAt)continue;
+  const row={level:r.level,name,groups,seenAt,done:groups.reduce((n,g)=>n+g.done,0),total:groups.reduce((n,g)=>n+g.total,0),complete:groups.filter(g=>g.done===g.total).length};
+  const prev=by.get(r.level);if(!prev||row.seenAt>prev.seenAt)by.set(r.level,row);
+ }
+ return [...by.values()].sort((a,b)=>a.name.localeCompare(b.name,'vi'));
+}
+async function loadVocabProgress(c,sid){
+ if(!ok(c)||!sid||!auth?.currentUser?.uid)throw Error('Không có quyền xem tiến độ.');
+ const viewer=auth.currentUser.uid;
+ const snap=await api.getDocsFromServer(api.collection(db,'classes',c.id,'students',sid,'vocabProgress'));
+ if(!ok(c)||auth?.currentUser?.uid!==viewer)throw Error('Phiên xem đã thay đổi.');
+ return parseVocabProgress(snap.docs);
+}
+function drawVocabProgress(rows){
+ const heading='<section class="nm-section"><h3>Tiến độ học Flashcards</h3>'+cap('Tiến độ tích lũy theo học sinh ở thời điểm xem, không giới hạn theo kỳ nhật ký. Hoàn thành nghĩa là đã lật đủ hai mặt thẻ, không phải kết quả kiểm tra.');
+ if(rows===null)return heading+warn('Chưa đọc được tiến độ từ Firebase. Hãy kiểm tra quyền đồng bộ hoặc kết nối; không tính là chưa học.')+'</section>';
+ if(!rows?.length)return heading+cap('Chưa có tiến độ flashcards đồng bộ lên Firebase. Học sinh cần mở lại bộ từ bằng tài khoản của mình để đồng bộ.')+'</section>';
+ return heading+rows.map(r=>{
+  const pct=Math.round(100*r.done/r.total);
+  const i=r.groups.findIndex(g=>g.done<g.total);
+  return '<div style="border-top:1px solid #e4ded0;padding:14px 0"><h4>'+html(r.name)+'</h4><div class="nm-metrics">'+metric(r.done+'/'+r.total,'Thẻ đã học')+metric(r.complete+'/'+r.groups.length,'Chủ đề / Unit hoàn thành')+metric(pct+'%','Tiến độ')+'</div><div class="nm-bar" role="progressbar" aria-valuenow="'+pct+'" aria-valuemin="0" aria-valuemax="100"><i style="width:'+pct+'%"></i></div>'+cap((i<0?'Đã hoàn thành cả bộ.':'Đang học: '+r.groups[i].title)+' · Đồng bộ cuối: '+full(r.seenAt))+details('Chi tiết từng chủ đề / Unit',table(['Chủ đề / Unit','Thẻ đã học','Hoàn thành','Trạng thái'],r.groups.map((g,j)=>[g.title,g.done+'/'+g.total,Math.round(100*g.done/g.total)+'%',g.done===g.total?'Đã hoàn thành':j===i?'Đang học':'Chưa hoàn thành'])))+'</div>';
+ }).join('')+'</section>';
+}
+function vocabProgressText(rows){
+ const lines=['','TIẾN ĐỘ FLASHCARDS (tích lũy tại thời điểm xem)'];
+ if(rows===null)lines.push('Chưa đọc được tiến độ Firebase.');
+ else if(!rows?.length)lines.push('Chưa có tiến độ được đồng bộ.');
+ else for(const r of rows){const next=r.groups.find(g=>g.done<g.total);lines.push(r.name+': '+r.done+'/'+r.total+' thẻ ('+Math.round(100*r.done/r.total)+'%); '+r.complete+'/'+r.groups.length+' chủ đề/Unit hoàn thành. '+(next?'Đang học: '+next.title:'Đã hoàn thành cả bộ.')+' Đồng bộ cuối: '+full(r.seenAt));}
+ return lines.join('\n');
+}
+
 async function loadStudy(c,sid,p){
  if(!ok(c)||!sid||!auth?.currentUser?.uid)throw Error('Không có quyền xem nhật ký.');
  const viewer=auth.currentUser.uid;
@@ -94,10 +133,9 @@ function mountInlineStudy(c,sid,node,alive){
   const token=++seq,p=period(chooser.value);
   caption.textContent='Kỳ báo cáo: '+p.label;
   out.innerHTML='<p role="status">Đang tải nhật ký tự học…</p>';
-  let stats=null;
-  try{stats=await loadStudy(c,sid,p);}catch(e){console.warn('Chưa tải được nhật ký:',e?.code||e?.message);}
+  const [stats,vocab]=await Promise.all([loadStudy(c,sid,p).catch(e=>{console.warn('Chưa tải được nhật ký:',e?.code||e?.message);return null}),loadVocabProgress(c,sid).catch(()=>null)]);
   if(!safe()||token!==seq)return;
-  out.innerHTML=drawStudy(stats,p)+(stats&&!stats.sessions.length?cap('Chưa có phiên tự học nào được lưu trong kỳ này. Nhật ký chỉ có từ khi bật tính năng; học sinh cần vào đúng tài khoản cá nhân và màn hình học. Không thể kết luận học sinh không học dựa vào dữ liệu chưa được ghi.'):'');
+  out.innerHTML=drawVocabProgress(vocab)+drawStudy(stats,p)+(stats&&!stats.sessions.length?cap('Chưa có phiên tự học nào được lưu trong kỳ này. Nhật ký chỉ có từ khi bật tính năng; học sinh cần vào đúng tài khoản cá nhân và màn hình học. Không thể kết luận học sinh không học dựa vào dữ liệu chưa được ghi.'):'');
  }
  chooser.onchange=load;refresh.onclick=load;
  node.querySelector('[data-nm-full]').onclick=()=>{if(safe())openReport(c.id,sid);};
@@ -171,12 +209,12 @@ async function manager(){
   const token=++seq,c=classes.find(x=>x.id===choice),s=students.find(s=>s.id===selected),p=period(per.value);if(!ok(c)||!s)return;
   root.innerHTML='<section class="nm-section" role="status">Đang tải báo cáo '+html(s.name)+'…</section>';
   try{
-   const studyPromise=loadStudy(c,s.id,p).catch(()=>null);
+   const studyPromise=loadStudy(c,s.id,p).catch(()=>null),vocabPromise=loadVocabProgress(c,s.id).catch(()=>null);
    if(!cached){const result=await read.loadClass(c,()=>safe(c,token));if(!safe(c,token)||!result)return;cached=result;}
    const student=cached.roster.find(r=>r.id===s.id);if(!student)throw Error('Không còn dữ liệu học sinh');
-   const st=read.summarize(cached.lessons,student,cached.roster),study=await studyPromise;if(!safe(c,token)||selected!==s.id)return;
-   const msg=parentText(c,student,st,study,p);
-   root.innerHTML='<section class="nm-section"><h2>'+html(student.name)+'</h2><p>'+html(c.name)+' · '+html(p.label)+'</p><p class="nm-print">NgocMinh English · Báo cáo riêng học sinh</p><div class="nm-actions"><button class="btn green" id="nmCopy" '+(!student.consent?'disabled':'')+'>Sao chép báo cáo phụ huynh</button><button class="btn light" id="nmPrint">In / Lưu PDF</button></div>'+cap(student.consent?'Giáo viên kiểm tra rồi tự gửi cho phụ huynh. Không tự động gửi.':'Chưa ghi nhận phụ huynh đồng ý nhận báo cáo qua Zalo; nút sao chép bị tắt.')+'</section>'+drawAssignments(st,p)+drawStudy(study,p);
+   const st=read.summarize(cached.lessons,student,cached.roster),study=await studyPromise,vocab=await vocabPromise;if(!safe(c,token)||selected!==s.id)return;
+   const msg=parentText(c,student,st,study,p)+vocabProgressText(vocab);
+   root.innerHTML='<section class="nm-section"><h2>'+html(student.name)+'</h2><p>'+html(c.name)+' · '+html(p.label)+'</p><p class="nm-print">NgocMinh English · Báo cáo riêng học sinh</p><div class="nm-actions"><button class="btn green" id="nmCopy" '+(!student.consent?'disabled':'')+'>Sao chép báo cáo phụ huynh</button><button class="btn light" id="nmPrint">In / Lưu PDF</button></div>'+cap(student.consent?'Giáo viên kiểm tra rồi tự gửi cho phụ huynh. Không tự động gửi.':'Chưa ghi nhận phụ huynh đồng ý nhận báo cáo qua Zalo; nút sao chép bị tắt.')+'</section>'+drawAssignments(st,p)+drawVocabProgress(vocab)+drawStudy(study,p);
    el('nmCopy').onclick=async()=>{if(!safe(c,token)||!student.consent)return;try{await navigator.clipboard.writeText(msg);toast('Đã sao chép báo cáo.');}catch(_){const box=document.createElement('textarea');box.className='nm-report-text';box.value=msg;box.readOnly=true;root.prepend(box);box.focus();box.select();toast('Chọn và sao chép văn bản báo cáo.');}};
    el('nmPrint').onclick=()=>{if(!safe(c,token))return;root.querySelectorAll('details').forEach(d=>d.open=true);document.body.classList.add('nm-printing');try{window.print();}finally{document.body.classList.remove('nm-printing');}};
   }catch(e){console.error('Learning report unavailable',e);if(safe(c,token))root.innerHTML='<section class="nm-section">'+warn('Chưa tải được báo cáo. Hãy kiểm tra kết nối và quyền truy cập, rồi chọn làm mới.')+'</section>';}
