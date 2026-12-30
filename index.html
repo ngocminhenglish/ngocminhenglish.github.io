@@ -2852,6 +2852,25 @@ async function showDeviceProfiles(box){
   else switchProfile(r.name,false,preserve);
  });
 }
+/* Reopen a previously claimed profile on this browser; never redeem a used
+   invite again or trust the local registry as proof of server authorization. */
+async function recoverSavedProfile(codeId){
+ const checks=await Promise.all(savedProfileNames().map(async name=>{
+  let matched=false;
+  try{
+   const p=profileServices(name);await p.auth.authStateReady();
+   const u=p.auth.currentUser;if(!u?.isAnonymous)return {};
+   const ss=await api.getDocFromServer(api.doc(p.db,'studentSessions',u.uid));
+   if(!ss.exists()||ss.data().codeId!==codeId)return {};
+   matched=true;
+   const rows=(await sharedRowsForProfile(name)).filter(r=>r.member?.codeId===codeId);
+   return {matched,rows};
+  }catch(e){return {matched,uncertain:!['permission-denied','not-found'].includes(e?.code)};}
+ }));
+ const rows=checks.flatMap(c=>c.rows||[]);
+ const preferred=rows.find(r=>r.classId===params.get('class'))||rows.find(r=>r.name===activeProfileName)||rows[0]||null;
+ return {row:preferred,matched:checks.some(c=>c.matched),uncertain:checks.some(c=>c.uncertain)};
+}
 let addingDeviceProfile=false;
 function studentLogin(){
  app.innerHTML='<section class="panel intro"><span class="tag">NgocMinh English</span><h1>Chọn học sinh / lớp học</h1><p class="muted">Đăng nhập một lần để mở tất cả lớp được liên kết của cùng học sinh. Chọn lớp; bài được giao và kết quả vẫn tách riêng.</p><div id="deviceProfiles"></div><div class="space"></div><div id="studentAddSection"><h3>Thêm lớp hoặc học sinh</h3><p class="muted mini">Nhập số Zalo đã đăng ký và mã của học sinh. Mã chung mở tất cả lớp đã liên kết. Không cần đăng xuất hồ sơ đang học.</p><form id="studentLoginForm"><label class="field">Số Zalo đã đăng ký<input required name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="VD: 09…"></label><label class="field">Mã kích hoạt một lần<input required name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Mã 9 chữ số hoặc mã cũ 24 ký tự"></label><div class="space"></div><button class="btn yellow" type="submit" '+(!cloud.ready||addingDeviceProfile?'disabled':'')+'>Thêm hồ sơ / vào lớp</button></form><p class="muted mini" id="studentLoginStatus">'+(cloud.ready?'Mỗi học sinh/lớp dùng mã được cấp riêng.':'Đang kết nối hệ thống…')+'</p></div><div class="space"></div><button class="btn light" data-page="login">Giáo viên / quản trị đăng nhập Google</button> <button class="btn light" data-page="library">Về thư viện</button></section>';
@@ -2865,13 +2884,23 @@ function studentLogin(){
   const name='nm-pupil-'+Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
   let p,claimAttempted=false,claimCommitted=false;
   try{
+   const codeId=await accessHash(phone,code);
+   const recovered=await recoverSavedProfile(codeId);
+   if(recovered.row){
+    msg.textContent='Đã tìm thấy hồ sơ đã kích hoạt trên trình duyệt này. Đang mở lớp, không dùng lại mã.';
+    await selectSharedClass(recovered.row);return;
+   }
+   if(recovered.matched||recovered.uncertain){
+    msg.textContent='Chưa xác minh được hồ sơ đã lưu. Hãy kiểm tra mạng và bấm Kiểm tra lại hồ sơ. Không cần kích hoạt mã mới ngay; nếu quyền đã bị thu hồi, liên hệ giáo viên.';
+    showDeviceProfiles(app.querySelector('#deviceProfiles'));return;
+   }
    // Record the random app name before redemption so an interrupted activation
    // can be recovered without reusing the code or replacing an existing UID.
    if(!rememberProfile(name)){msg.textContent='Không lưu được hồ sơ (trình duyệt chặn lưu dữ liệu hoặc đã đủ 20 hồ sơ). Chưa dùng mã.';return;}
    p=profileServices(name);await p.auth.authStateReady();
    await api.setPersistence(p.auth,api.browserLocalPersistence);
    const {user}=await api.signInAnonymously(p.auth);
-   const codeId=await accessHash(phone,code),batch=api.writeBatch(p.db);
+   const batch=api.writeBatch(p.db);
    batch.update(api.doc(p.db,'studentInvites',codeId),{claimedUid:user.uid,claimedAt:api.serverTimestamp()});
    batch.set(api.doc(p.db,'studentSessions',user.uid),{codeId});
    claimAttempted=true;await batch.commit();claimCommitted=true;
@@ -2884,7 +2913,7 @@ function studentLogin(){
    if(rejected){
     if(p)try{await api.signOut(p.auth)}catch(_){}
     forgetProfile(name);
-    msg.textContent='Không kích hoạt được. Kiểm tra số Zalo, mã, hoặc liên hệ giáo viên nếu mã đã dùng/thu hồi. Hồ sơ cũ vẫn giữ nguyên.';
+    msg.textContent='Không kích hoạt được. Nếu mã đã dùng, mở bằng đúng trình duyệt/thiết bị đã kích hoạt và chọn hồ sơ đã lưu. Nếu vẫn không được, liên hệ giáo viên; không xóa dữ liệu trình duyệt. Hồ sơ cũ vẫn giữ nguyên.';
    }else{
     msg.textContent='Chưa xác nhận được kết quả kích hoạt do kết nối. Không nhập lại mã ngay; hãy tải lại trang và chọn hồ sơ nếu đã được lưu.';
    }
@@ -3068,15 +3097,17 @@ showDeviceProfiles=async function(box){
  if(!box)return;
  box.innerHTML='<p class="muted mini">Đang kiểm tra các lớp đã được cấp quyền…</p>';if(!cloud.ready)return;
  const names=savedProfileNames();
- const groups=await Promise.all(names.map(async name=>{try{return await sharedRowsForProfile(name)}catch(_){return []}}));
+ const groups=await Promise.all(names.map(async name=>{try{return {rows:await sharedRowsForProfile(name),failed:false};}catch(_){return {rows:[],failed:true};}}));
  if(!box.isConnected)return;
- const rows=groups.flat().sort((a,b)=>Number(b.name===activeProfileName)-Number(a.name===activeProfileName));
+ const unavailable=groups.filter((g,i)=>g.failed||(names[i]!==PROFILE_DEFAULT&&!g.rows.length)).length;
+ const rows=groups.flatMap(g=>g.rows).sort((a,b)=>Number(b.name===activeProfileName)-Number(a.name===activeProfileName));
  const unique=[...new Map(rows.slice().reverse().map(r=>[(r.accountId||r.name)+'|'+r.classId,r])).values()].sort((a,b)=>a.studentName.localeCompare(b.studentName,'vi')||a.className.localeCompare(b.className,'vi',{numeric:true}));
- box.innerHTML='<h3>Các lớp được cấp quyền trên thiết bị này</h3>'+(unique.length?unique.map((r,j)=>'<div class="builder-q" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><div><strong>'+esc(r.studentName)+'</strong><p class="muted mini">'+esc(r.className)+'</p></div><button type="button" class="btn '+(r.name===activeProfileName&&isStudent()&&enrollment.classId===r.classId?'light':'yellow')+' small" data-shared-row="'+j+'">'+(r.name===activeProfileName&&isStudent()&&enrollment.classId===r.classId?'Đang học · Mở lớp':'Vào lớp này')+'</button></div>').join(''):'<p class="muted mini">Chưa thấy hồ sơ đã kích hoạt. Nhập mã được cấp để vào các lớp của mình.</p>');
+ box.innerHTML='<h3>Các lớp được cấp quyền trên thiết bị này</h3>'+(unique.length?unique.map((r,j)=>'<div class="builder-q" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><div><strong>'+esc(r.studentName)+'</strong><p class="muted mini">'+esc(r.className)+'</p></div><button type="button" class="btn '+(r.name===activeProfileName&&isStudent()&&enrollment.classId===r.classId?'light':'yellow')+' small" data-shared-row="'+j+'">'+(r.name===activeProfileName&&isStudent()&&enrollment.classId===r.classId?'Đang học · Mở lớp':'Vào lớp này')+'</button></div>').join(''):'<p class="muted mini">Chưa thấy hồ sơ được xác minh trên trình duyệt này.</p>')+(unavailable?'<p class="notice">Có hồ sơ chưa xác minh được. Có thể do mạng hoặc quyền học đã thay đổi. Hồ sơ không bị xóa; hãy kiểm tra lại trước khi xin mã mới.</p>':'')+'<p class="muted mini">Nếu đã kích hoạt trước đó, hãy mở link bằng đúng trình duyệt và thiết bị đã dùng (không mở ẩn danh hoặc đổi sang trình duyệt trong Zalo). Chọn tên học sinh ở trên; không cần nhập lại mã.</p><button type="button" class="btn light small" id="retryDeviceProfiles">↻ Kiểm tra lại hồ sơ</button>';
+ box.querySelector('#retryDeviceProfiles').onclick=()=>showDeviceProfiles(box);
  box.querySelectorAll('[data-shared-row]').forEach(b=>b.onclick=()=>selectSharedClass(unique[Number(b.dataset.sharedRow)]));
 };
 const sharedLoginBase=studentLogin;
-studentLogin=function(){sharedLoginBase();const h=app.querySelector('h1');if(h)h.textContent='Chọn học sinh / lớp học';const info=app.querySelector('#studentLoginStatus');if(info&&cloud.ready)info.textContent='Một mã chung mở tất cả lớp đã liên kết của cùng học sinh. Học sinh khác dùng mã riêng.';};
+studentLogin=function(){sharedLoginBase();const h=app.querySelector('h1');if(h)h.textContent='Chọn học sinh / lớp học';const info=app.querySelector('#studentLoginStatus');if(info&&cloud.ready)info.textContent='Mã chỉ dùng để kích hoạt lần đầu. Nếu học sinh đã có hồ sơ, chọn lớp ở phần trên. Nếu nhập lại mã trên cùng trình duyệt, hệ thống sẽ thử mở hồ sơ đã lưu.';};
 async function matchingRosterEntries(student){
  if(!isAdmin()||!hasSharedIdentity(student))return [];
  return matchActiveRows(await activeRosterIndex(),student);
