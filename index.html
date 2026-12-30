@@ -2854,7 +2854,7 @@ async function showDeviceProfiles(box){
 }
 let addingDeviceProfile=false;
 function studentLogin(){
- app.innerHTML='<section class="panel intro"><span class="tag">NgocMinh English</span><h1>Chọn học sinh / lớp học</h1><p class="muted">Đăng nhập một lần để mở tất cả lớp được liên kết của cùng học sinh. Chọn lớp; bài được giao và kết quả vẫn tách riêng.</p><div id="deviceProfiles"></div><div class="space"></div><h3>Thêm lớp hoặc học sinh</h3><p class="muted mini">Nhập số Zalo đã đăng ký và mã của học sinh. Mã chung mở tất cả lớp đã liên kết. Không cần đăng xuất hồ sơ đang học.</p><form id="studentLoginForm"><label class="field">Số Zalo đã đăng ký<input required name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="VD: 09…"></label><label class="field">Mã kích hoạt một lần<input required name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Mã 9 chữ số hoặc mã cũ 24 ký tự"></label><div class="space"></div><button class="btn yellow" type="submit" '+(!cloud.ready||addingDeviceProfile?'disabled':'')+'>Thêm hồ sơ / vào lớp</button></form><p class="muted mini" id="studentLoginStatus">'+(cloud.ready?'Mỗi học sinh/lớp dùng mã được cấp riêng.':'Đang kết nối hệ thống…')+'</p><div class="space"></div><button class="btn light" data-page="login">Giáo viên / quản trị đăng nhập Google</button> <button class="btn light" data-page="library">Về thư viện</button></section>';
+ app.innerHTML='<section class="panel intro"><span class="tag">NgocMinh English</span><h1>Chọn học sinh / lớp học</h1><p class="muted">Đăng nhập một lần để mở tất cả lớp được liên kết của cùng học sinh. Chọn lớp; bài được giao và kết quả vẫn tách riêng.</p><div id="deviceProfiles"></div><div class="space"></div><div id="studentAddSection"><h3>Thêm lớp hoặc học sinh</h3><p class="muted mini">Nhập số Zalo đã đăng ký và mã của học sinh. Mã chung mở tất cả lớp đã liên kết. Không cần đăng xuất hồ sơ đang học.</p><form id="studentLoginForm"><label class="field">Số Zalo đã đăng ký<input required name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="VD: 09…"></label><label class="field">Mã kích hoạt một lần<input required name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Mã 9 chữ số hoặc mã cũ 24 ký tự"></label><div class="space"></div><button class="btn yellow" type="submit" '+(!cloud.ready||addingDeviceProfile?'disabled':'')+'>Thêm hồ sơ / vào lớp</button></form><p class="muted mini" id="studentLoginStatus">'+(cloud.ready?'Mỗi học sinh/lớp dùng mã được cấp riêng.':'Đang kết nối hệ thống…')+'</p></div><div class="space"></div><button class="btn light" data-page="login">Giáo viên / quản trị đăng nhập Google</button> <button class="btn light" data-page="library">Về thư viện</button></section>';
  showDeviceProfiles(app.querySelector('#deviceProfiles'));
  document.querySelector('#studentLoginForm').onsubmit=async e=>{
   e.preventDefault();if(!cloud.ready||addingDeviceProfile||integrity?.running)return;
@@ -2911,7 +2911,7 @@ const profileAccountBase=account;
 account=function(){
  profileAccountBase();
  if(isStudent()){
-  app.insertAdjacentHTML('afterbegin','<div class="panel"><h3>Thêm hoặc chuyển lớp / học sinh</h3><p class="muted mini">Không đăng xuất khi muốn chuyển lớp hoặc đổi sang học sinh khác dùng chung số Zalo.</p><button class="btn yellow" data-page="studentLogin">Chọn hồ sơ / thêm lớp</button></div>');
+  app.insertAdjacentHTML('afterbegin','<div class="panel"><h3>Thêm hoặc chuyển lớp / học sinh</h3><p class="muted mini">Không đăng xuất khi muốn chuyển lớp hoặc đổi sang học sinh khác dùng chung số Zalo.</p><button class="btn light" data-page="studentLogin">↔ Chuyển lớp / học sinh</button> <button type="button" class="btn yellow small" data-page="studentAdd">＋ Thêm lớp / học sinh</button></div>');
   const exit=app.querySelector('#studentLogout');if(exit){exit.textContent='Đăng xuất hồ sơ này';exit.onclick=async()=>{if(integrity?.running||integrity?.saving)return;if(!confirm('Đăng xuất hồ sơ này sẽ cần mã mới của giáo viên để vào lại. Các hồ sơ khác vẫn giữ nguyên. Tiếp tục?'))return;exit.disabled=true;try{await api.deleteDoc(studentSessionRef(auth.currentUser.uid));}catch(_){}try{await api.signOut(auth);forgetProfile(activeProfileName);clearPrivate();safeReplaceUrl(location.pathname);switchProfile(PROFILE_DEFAULT);}catch(e){showError(e);exit.disabled=false}};}
  }else if(isStaff()){
   app.insertAdjacentHTML('beforeend','<section class="panel"><button class="btn light" data-page="studentLogin">Chọn hồ sơ học sinh trên thiết bị</button></section>');
@@ -2922,7 +2922,7 @@ myAssignments=async function(){
  const pending=profileAssignmentsBase();
  if(current==='myAssignments'&&isStudent()){
   const heading=app.querySelector('.page-heading');
-  if(heading)heading.insertAdjacentHTML('afterend','<div class="actions" style="margin-bottom:16px"><button class="btn light" data-page="studentLogin">↔ Chuyển lớp / học sinh</button></div>');
+  if(heading)heading.insertAdjacentHTML('afterend','<div class="actions" style="margin-bottom:16px"><button class="btn light" data-page="studentLogin">↔ Chuyển lớp / học sinh</button> <button type="button" class="btn yellow small" data-page="studentAdd">＋ Thêm lớp / học sinh</button></div>');
  }
  return pending;
 };
@@ -2931,7 +2931,7 @@ library=function(){
  profileLibraryBase();
  if(isStudent()){
   const bar=app.querySelector('.notice');
-  if(bar)bar.insertAdjacentHTML('beforeend',' <button class="btn light small" data-page="studentLogin">↔ Chuyển lớp / học sinh</button>');
+  if(bar)bar.insertAdjacentHTML('beforeend',' <button class="btn light small" data-page="studentLogin">↔ Chuyển lớp / học sinh</button> <button type="button" class="btn yellow small" data-page="studentAdd">＋ Thêm lớp / học sinh</button>');
  }
 };
 
@@ -4189,6 +4189,22 @@ menu.addEventListener('click',e=>{const b=e.target.closest('[data-login-choice]'
 document.addEventListener('click',e=>{if(!wrap.contains(e.target))close();});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!menu.hidden){close();trigger.focus();}});
 const oldNav=updateNav;updateNav=function(){oldNav();sync();};sync();
+})();
+</script>
+<script id="student-add-shortcut">
+(function(){
+ let addFirst=false;
+ const baseRoute=route,baseLogin=studentLogin;
+ route=function(page){
+  addFirst=page==='studentAdd';
+  return baseRoute(addFirst?'studentLogin':page);
+ };
+ studentLogin=function(){
+  baseLogin();
+  if(!addFirst)return;
+  const section=app.querySelector('#studentAddSection'),profiles=app.querySelector('#deviceProfiles'),title=app.querySelector('h1');
+  if(section&&profiles){profiles.before(section);if(title)title.textContent='Thêm lớp hoặc học sinh';const sub=section.querySelector('h3');if(sub)sub.textContent='Kích hoạt hồ sơ mới';}
+ };
 })();
 </script>
 </body></html>
