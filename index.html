@@ -4257,13 +4257,10 @@ function bnInstall(cfg){
   if(loading&&!rows.length){box.append(para('Đang kiểm tra thông báo…'));return}
   if(err){box.append(para(err,'bn-sub'))}
   if(i.type==='staff'){
-   const today=rows.filter(r=>r.due.days===0),soon=rows.filter(r=>r.due.days>0&&r.due.days<=7);
+   const today=rows.filter(r=>r.due.days===0);
    section('Sinh nhật hôm nay ('+today.length+')');
    today.forEach(r=>box.append(item('🎂 '+r.name,r.className+' · '+bnFormat(r.due.next),r.p.readKey===r.due.next?'Học sinh đã đọc lời chúc.':'Lời chúc có sẵn trong tài khoản học sinh khi đăng nhập.')));
    if(!today.length&&!err)box.append(para('Hôm nay không có sinh nhật đã đăng ký.'));
-   section('Trong 7 ngày tới ('+soon.length+')');
-   soon.forEach(r=>box.append(item(r.name,r.className+' · '+bnFormat(r.due.next),'')));
-   if(!soon.length&&!err)box.append(para('Không có sinh nhật sắp tới.'));
   }else{
    const notices=rows.filter(r=>r.due.last);
    if(!notices.length&&!err)box.append(para('Hiện chưa có thông báo mới.'));
@@ -4282,7 +4279,7 @@ function bnInstall(cfg){
   run=(async()=>{try{
     const data=await cfg.load(i);
     if(n!==epoch||key(identity())!==k)return;
-    rows=data.map(r=>({...r,due:bnDue(r.p)})).filter(r=>r.due&&(i.type==='staff'?r.due.days<=7:r.due.last)).sort((a,b)=>a.due.days-b.due.days||a.name.localeCompare(b.name,'vi'));
+    rows=data.map(r=>({...r,due:bnDue(r.p)})).filter(r=>r.due&&(i.type==='staff'?r.due.days===0:r.due.last)).sort((a,b)=>a.due.days-b.due.days||a.name.localeCompare(b.name,'vi'));
    }catch(e){if(n!==epoch||key(identity())!==k)return;rows=[];err=e?.code==='permission-denied'?'Chưa có quyền đọc thông báo. Vui lòng kiểm tra cấu hình Firebase.':'Chưa tải được thông báo. Hãy kiểm tra kết nối và mở lại.'}
    finally{if(n===epoch&&key(identity())===k){loading=false;lastAt=Date.now();lastDay=bnToday();if(d.open&&i.type==='staff')rows.filter(r=>r.due.days===0).forEach(r=>markStaff(i,r));updateBadge(i);if(d.open)paint(i);run=null}}
   })();return run;
