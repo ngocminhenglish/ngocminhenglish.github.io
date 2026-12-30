@@ -4124,4 +4124,56 @@ const oldMyAssignments=myAssignments;myAssignments=async function(){await oldMyA
 <script src="cambridge-ket-pet.js?v=20261229-3"></script>
 <script src="global-success-6-9-photos.js?v=20261229-1"></script>
 <script src="flashcard-sequence.js?v=20261229-2"></script>
+<style id="staff-sidebar-layout">
+
+/* Staff task navigation: vertical rail on desktop, collapsible on small screens. */
+.horizontal-shell .workspace > .staff-nav{display:flex;flex-direction:column;align-items:stretch;gap:9px;padding:14px;flex-wrap:nowrap;min-width:0;box-sizing:border-box}
+.horizontal-shell .staff-nav > button{width:100%;min-width:0;min-height:48px;white-space:normal;text-align:left;justify-content:flex-start;line-height:1.35;padding:12px 14px;border-radius:10px;overflow-wrap:anywhere}
+.horizontal-shell .staff-nav > .staff-menu-toggle{display:none}
+.horizontal-shell .staff-nav > button:focus-visible{outline:3px solid var(--orange,#B68B3C);outline-offset:2px}
+.horizontal-shell .workspace > .staff-nav[hidden],.horizontal-shell .staff-nav > button[hidden]{display:none!important}
+@media(min-width:1000px){
+ .horizontal-shell .workspace:has(> .staff-nav:not([hidden])){display:grid;grid-template-columns:clamp(224px,17.5vw,264px) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;align-items:stretch}
+ .horizontal-shell .workspace:has(> .staff-nav:not([hidden])) > .topbar{grid-column:1/-1;grid-row:1}
+ .horizontal-shell .workspace > .staff-nav:not([hidden]){grid-column:1;grid-row:2;position:sticky;top:var(--staff-header-height,100px);align-self:start;min-height:calc(100vh - var(--staff-header-height,100px));max-height:calc(100vh - var(--staff-header-height,100px));min-height:calc(100dvh - var(--staff-header-height,100px));max-height:calc(100dvh - var(--staff-header-height,100px));overflow-y:auto;overscroll-behavior:contain;border-bottom:0;border-right:1px solid var(--line);z-index:7;padding:18px 13px}
+ .horizontal-shell .workspace:has(> .staff-nav:not([hidden])) > main{grid-column:2;grid-row:2;min-width:0;width:100%;align-self:start;padding-inline:clamp(18px,2.4vw,36px)}
+ .horizontal-shell .workspace:has(> .staff-nav:not([hidden])) > footer{grid-column:1/-1;grid-row:3}
+ .horizontal-shell .staff-nav > button.active{box-shadow:inset 4px 0 var(--orange,#b68b3c)}
+}
+@media(max-width:999px){
+ .horizontal-shell .workspace > .staff-nav{padding:9px 14px;gap:7px;border-bottom:1px solid var(--line)}
+ .horizontal-shell .staff-nav > .staff-menu-toggle{display:flex;align-items:center;justify-content:space-between;min-height:44px;max-width:100%;font-weight:800}
+ .horizontal-shell .staff-nav > .staff-menu-toggle::after{content:'+';font-size:1.3em;line-height:1}
+ .horizontal-shell .staff-nav.staff-menu-open > .staff-menu-toggle::after{content:'−'}
+ .horizontal-shell .staff-nav:not(.staff-menu-open) > :not(.staff-menu-toggle){display:none!important}
+ .horizontal-shell .staff-nav > button[data-page]{padding:11px 14px;min-height:44px}
+}
+@media print{
+ .horizontal-shell .workspace:has(> .staff-nav:not([hidden])){display:flex!important;min-height:0}
+ .horizontal-shell .workspace > .staff-nav,.horizontal-shell .staff-menu-toggle{display:none!important}
+ .horizontal-shell .workspace > main{max-width:none!important;width:100%!important;padding:0!important}
+}
+</style>
+<script>
+
+(()=>{
+ const nav=document.querySelector('.horizontal-shell .workspace > .staff-nav');
+ const header=document.querySelector('.horizontal-shell .workspace > .topbar');
+ if(!nav||!header||nav.querySelector('.staff-menu-toggle'))return;
+ nav.id='staffTaskMenu';
+ const toggle=document.createElement('button');
+ toggle.type='button';toggle.className='staff-menu-toggle';toggle.textContent='☰  Tác vụ giáo viên';
+ toggle.setAttribute('aria-expanded','false');toggle.setAttribute('aria-controls','staffTaskMenu');
+ nav.prepend(toggle);
+ const setOpen=(open)=>{nav.classList.toggle('staff-menu-open',open);toggle.setAttribute('aria-expanded',String(open))};
+ toggle.addEventListener('click',()=>setOpen(!nav.classList.contains('staff-menu-open')));
+ nav.addEventListener('click',event=>{if(event.target.closest('button[data-page]')&&window.matchMedia('(max-width:999px)').matches)setOpen(false)},true);
+ nav.addEventListener('keydown',event=>{if(event.key==='Escape'&&nav.classList.contains('staff-menu-open')){setOpen(false);toggle.focus()}});
+ const sync=()=>{header.parentElement.style.setProperty('--staff-header-height',Math.ceil(header.getBoundingClientRect().height)+'px');for(const button of nav.querySelectorAll('button[data-page]')){if(button.classList.contains('active'))button.setAttribute('aria-current','page');else button.removeAttribute('aria-current')}if(nav.hidden)setOpen(false)};
+ if(typeof ResizeObserver==='function')new ResizeObserver(sync).observe(header);
+ new MutationObserver(sync).observe(nav,{attributes:true,attributeFilter:['class','hidden'],subtree:true,childList:true});
+ window.addEventListener('resize',sync,{passive:true});sync();
+})();
+
+</script>
 </body></html>
