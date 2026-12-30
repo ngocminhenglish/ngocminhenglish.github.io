@@ -4370,4 +4370,123 @@ const bnOldNav=updateNav;updateNav=function(){bnOldNav();bnCenter?.sync()};
 
 })();
 </script>
+<script id="unit-review-navigation-v1">
+
+(function(){
+'use strict';
+const reviewPages=new Set(['intro','quiz','success','locked','haliLocked']);
+let origin=null,unit=null,restore=null,opening=false;
+const staff=cid=>!!auth?.currentUser&&!auth.currentUser.isAnonymous&&isStaff()&&canManage(cid);
+const uid=()=>auth?.currentUser?.uid||'';
+const keyOf=d=>d.querySelector('summary')?.textContent.trim()||'';
+function snapshot(cid,aid){
+ return {page:current,cid,aid,uid:uid(),staff:staff(cid),y:window.scrollY,details:[...app.querySelectorAll('details')].map(d=>[keyOf(d),d.open])};
+}
+function restorePosition(ctx){
+ if(!ctx||current!==ctx.target||ctx.uid!==uid())return;
+ let tries=0;
+ const run=()=>{
+  if(current!==ctx.target||ctx.uid!==uid())return;
+  const buttons=[...app.querySelectorAll('[data-response],[data-open-inbox],[data-open-assigned]')];
+  const anchor=buttons.find(b=>[b.dataset.response,b.dataset.openInbox,b.dataset.openAssigned].includes(ctx.aid));
+  if(!anchor&&tries++<20){setTimeout(run,150);return;}
+  for(const d of app.querySelectorAll('details')){const prior=ctx.details.find(x=>x[0]===keyOf(d));if(prior)d.open=prior[1];}
+  if(anchor){let p=anchor.closest('details');while(p){p.open=true;p=p.parentElement?.closest('details');}}
+  requestAnimationFrame(()=>window.scrollTo(0,ctx.y));
+ };
+ requestAnimationFrame(run);
+}
+function back(){
+ if(!origin)return;
+ const ctx=origin;
+ if(ctx.uid!==uid()){origin=null;unit=null;return route('library');}
+ const dest=ctx.staff?(staff(ctx.cid)&&ctx.page==='classDetail'?'classDetail':'classes'):'myAssignments';
+ if(ctx.staff&&dest==='classDetail')cloud.classId=ctx.cid;
+ // Use the site's original router: leaving an active attempt still invokes its existing integrity policy.
+ route(dest);
+ if(current===dest){origin=null;unit=null;restore={...ctx,target:dest};restorePosition(restore);}
+}
+function makeButton(label,fn,cls='btn light small'){
+ const b=document.createElement('button');b.type='button';b.className=cls;b.textContent=label;b.onclick=fn;return b;
+}
+function decorate(){
+ if(!reviewPages.has(current)||!origin||origin.uid!==uid())return;
+ if(origin.staff&&!staff(origin.cid))return;
+ app.querySelector('#assigned-review-nav')?.remove();
+ const bar=document.createElement('section');bar.id='assigned-review-nav';bar.className='panel';bar.style.cssText='padding:12px 16px;margin:0 0 16px;display:flex;flex-wrap:wrap;align-items:center;gap:10px';
+ bar.append(makeButton('‹ Quay lại trang trước',back,'btn light'));
+ if(!origin.staff&&current==='quiz'){const note=document.createElement('small');note.className='muted';note.style.flexBasis='100%';note.textContent='Nếu đang làm bài, quy định rời bài chưa nộp vẫn áp dụng.';bar.append(note);}
+ if(origin.staff&&unit&&active?.assigned&&active.preview&&staff(unit.cid)){
+  const label=document.createElement('strong');label.textContent=unit.label+' · '+unit.rows.length+' bài đã giao';bar.append(label);
+  const select=document.createElement('select');select.setAttribute('aria-label','Chọn bài trong Unit');select.style.cssText='min-width:0;max-width:100%;flex:1;padding:8px;border-radius:8px';
+  unit.rows.forEach((a,i)=>{const o=document.createElement('option');o.value=a.id;o.textContent=(i+1)+'. '+a.title+(a.active?'':' (đã thu hồi)');o.selected=a.id===unit.aid;select.append(o);});
+  select.onchange=()=>void choose(select.value);
+  const idx=unit.rows.findIndex(a=>a.id===unit.aid),prev=makeButton('‹ Bài trước',()=>void choose(unit.rows[idx-1]?.id)),next=makeButton('Bài tiếp theo ›',()=>void choose(unit.rows[idx+1]?.id));
+  prev.disabled=opening||idx<=0;next.disabled=opening||idx>=unit.rows.length-1;select.disabled=opening;bar.append(prev,select,next);
+  const note=document.createElement('small');note.className='muted';note.style.flexBasis='100%';note.textContent='Chế độ xem trước của giáo viên · không ghi kết quả học sinh.';bar.append(note);
+ }
+ // Replace only worksheet-level Back links, not the persistent header/navigation.
+ for(const b of app.querySelectorAll('button.back,[data-page="library"]')){
+  if(!b.closest('header,nav')&&(/quay|thư viện|danh sách|về/i.test(b.textContent))){b.replaceWith(makeButton('‹ Quay lại trang trước',back,b.className||'btn light'));}
+ }
+ app.prepend(bar);
+}
+const oldOpen=openAssigned;
+openAssigned=async function(cid,aid,preview=false){
+ const allowed=staff(cid);
+ if(isStaff()&&!allowed)return toast('Không có quyền vào lớp này.');
+ if(!opening){origin=snapshot(cid,aid);unit=null;}
+ if(allowed&&!unit&&current==='classDetail'){
+  const a=cloud.assignments.find(x=>x.id===aid);
+  if(a){const label=bulkUnitLabel(a),rows=cloud.assignments.filter(x=>bulkUnitLabel(x)===label&&x.cat===a.cat).sort((a,b)=>String(a.title).localeCompare(String(b.title),'vi',{numeric:true}));unit={cid,label,rows,aid};}
+ }
+ const r=await oldOpen(cid,aid,allowed);if(origin&&!origin.uid&&!origin.staff)origin.uid=uid();decorate();return r;
+};
+async function choose(aid){
+ if(!aid||opening||!unit||!staff(unit.cid)||!unit.rows.some(a=>a.id===aid))return;
+ const u=unit;opening=true;u.aid=aid;
+ try{await openAssigned(u.cid,aid,true);}finally{opening=false;decorate();}
+}
+const oldIntro=intro;
+intro=function(){
+ const w=active;
+ if(w?.assigned&&w.preview&&staff(w.cid)&&w.stations?.length){
+  draft={attempt:'staff-preview|'+w.id+'|'+Date.now(),name:'Xem trước – giáo viên',className:w.className||getClass(w.cid)?.name||'Lớp học',wid:w.id,answers:w.stations.map(s=>(s.questions||[]).map(()=>'')),checked:w.stations.map(()=>false),started:Date.now()};
+  station=0;return route('quiz');
+ }
+ const r=oldIntro();decorate();return r;
+};
+const oldQuiz=quiz;quiz=function(){const r=oldQuiz();decorate();return r;};
+const oldRender=render;render=function(){const r=oldRender();decorate();return r;};
+const oldDetail=classDetail;classDetail=function(){
+ const r=oldDetail(),cid=cloud.classId;
+ if(!staff(cid))return r;
+ for(const d of app.querySelectorAll('#bulkAssignedList .bulk-assigned-group')){
+  if(d.querySelector('[data-staff-unit-review]'))continue;
+  const ids=new Set([...d.querySelectorAll('[data-response]')].map(b=>b.dataset.response));
+  const rows=cloud.assignments.filter(a=>ids.has(a.id)).sort((a,b)=>String(a.title).localeCompare(String(b.title),'vi',{numeric:true}));
+  if(!rows.length)continue;
+  const label=d.querySelector('summary strong')?.textContent||bulkUnitLabel(rows[0]);
+  // Keep the group's individual assignment management actions unchanged.
+  const b=makeButton('Xem cả '+label+' ('+rows.length+' bài)',()=>{
+   if(!staff(cid)||current!=='classDetail'||cloud.classId!==cid)return;
+   origin=snapshot(cid,rows[0].id);unit={cid,label,rows,aid:rows[0].id};void choose(rows[0].id);
+  },'btn yellow small');
+  b.setAttribute('data-staff-unit-review','');b.style.margin='10px 0';d.querySelector('summary')?.after(b);
+  for(const card of d.querySelectorAll('.bulk-assigned-card')){
+   const response=card.querySelector('[data-response]'),a=rows.find(x=>x.id===response?.dataset.response);
+   if(a)response.before(makeButton('Xem bài',()=>{if(!staff(cid)||current!=='classDetail'||cloud.classId!==cid)return;origin=snapshot(cid,a.id);unit={cid,label,rows,aid:a.id};void choose(a.id);}));
+  }
+ }
+ if(restore?.target==='classDetail'&&restore.cid===cid){restorePosition(restore);restore=null;}
+ return r;
+};
+const oldRoute=route;route=function(page){
+ const was=current,r=oldRoute(page);
+ if(!reviewPages.has(current)&&current!=='join'&&current!==was){if(!opening){unit=null;origin=null;}}
+ return r;
+};
+})();
+
+</script>
 </body></html>
