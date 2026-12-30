@@ -1589,7 +1589,7 @@ function gvCorrections(workList,manualList,patches,grade) {
  const hasKey=q=>[q.a,...(Array.isArray(q.accepted)?q.accepted:[]),...(Array.isArray(q.g9Answers)?q.g9Answers:[])].some(v=>typeof v==='string'&&v.trim()||typeof v==='number');
  const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
  const cleanTrailing=x=>String(x).replace(/\n\s*\d+\.\s*$/,'');
- const keyOf=p=>p.id+'|'+p.station+'|'+p.question;
+ const keyOf=p=>p.id+'|'+p.station+'|'+(p.kind==='station'?'station':p.question);
  for(const [id,ps] of group){
   const wi=works.findIndex(x=>idOf(x)===id),mi=manuals.findIndex(x=>idOf(x)===id);
   if(wi<0&&mi<0){rejected.push(...ps.map(p=>keyOf(p)+' · không tìm thấy bài'));continue;}
@@ -1765,7 +1765,7 @@ function gvOldOrderPanel(el,adapter){
 
 function gvMountPanel(container,adapter){
  if(!adapter.allowed()||document.getElementById('gv-repair-panel'))return;
- const el=document.createElement('section');el.className=adapter.cls;el.id='gv-repair-panel';el.innerHTML='<h2>Đối chiếu đáp án GV</h2><p>Nhập tệp bản sửa riêng cho lớp 6–9. Mọi câu phải khớp bản gốc; bản sửa cũ được giữ nguyên. Không sửa bài đã giao hoặc điểm đã nộp.</p><input type="file" id="gv-file" accept=".json,application/json"><button type="button" id="gv-preview">Kiểm tra bản sửa</button> <button type="button" id="gv-apply" disabled>Lưu bản đã xác nhận</button><pre id="gv-status" style="white-space:pre-wrap;overflow-wrap:anywhere" role="status"></pre>';container.prepend(el);
+ const el=document.createElement('section');el.className=adapter.cls;el.id='gv-repair-panel';el.innerHTML='<h2>Đối chiếu đáp án GV <small>· Bản 2</small></h2><p>Nhập tệp bản sửa riêng cho lớp 6–9. Mọi câu phải khớp bản gốc; bản sửa cũ được giữ nguyên. Không sửa bài đã giao hoặc điểm đã nộp.</p><input type="file" id="gv-file" accept=".json,application/json"><button type="button" id="gv-preview">Kiểm tra bản sửa</button> <button type="button" id="gv-apply" disabled>Lưu bản đã xác nhận</button><pre id="gv-status" style="white-space:pre-wrap;overflow-wrap:anywhere" role="status"></pre>';container.prepend(el);
  const file=el.querySelector('#gv-file'),preview=el.querySelector('#gv-preview'),apply=el.querySelector('#gv-apply'),status=el.querySelector('pre');let pending=null;gvExportCurriculumButton(el,adapter);gvOldOrderPanel(el,adapter);
  const key=p=>p.id+'|'+p.station+'|'+(p.kind==='station'?'station':p.question);
  const allowed=()=>{if(!adapter.allowed())throw Error('Phiên quản trị đã hết hạn.')};
