@@ -3034,26 +3034,31 @@ async function activeSharedAliases(id){
  const q=api.query(api.collection(db,'studentInvites'),api.where('accountId','==',id));
  return (await api.getDocsFromServer(q)).docs.filter(d=>d.data().active===true);
 }
-async function sharedRowsForProfile(name){
+async function sharedRowsForProfile(name,diagnostic=null){
+ const mark=state=>{if(diagnostic)diagnostic.state=state;};
  const p=profileServices(name);await p.auth.authStateReady();const u=p.auth.currentUser;
- if(!u?.isAnonymous)return [];
- const ss=await api.getDocFromServer(api.doc(p.db,'studentSessions',u.uid));if(!ss.exists())return [];
+ if(!u?.isAnonymous){mark('no-session');return [];}
+ const ss=await api.getDocFromServer(api.doc(p.db,'studentSessions',u.uid));if(!ss.exists()){mark('not-authorized');return [];}
  const codeId=ss.data().codeId;
- if(!/^[0-9a-f]{64}$/.test(codeId||''))return [];
- const inv=await api.getDocFromServer(api.doc(p.db,'studentInvites',codeId));if(!inv.exists())return [];
- const i=inv.data();if(i.active!==true||i.claimedUid!==u.uid)return [];
+ if(!/^[0-9a-f]{64}$/.test(codeId||'')){mark('not-authorized');return [];}
+ const inv=await api.getDocFromServer(api.doc(p.db,'studentInvites',codeId));if(!inv.exists()){mark('not-authorized');return [];}
+ const i=inv.data();if(i.active!==true||i.claimedUid!==u.uid){mark('not-authorized');return [];}
  let memberships;
  if(sharedIdOk(i.accountId)){
   const a=await api.getDocFromServer(api.doc(p.db,'studentAccounts',i.accountId));
-  if(!a.exists()||a.data().active!==true)return [];
+  if(!a.exists()||a.data().active!==true){mark('not-authorized');return [];}
   memberships=Object.entries(a.data().members||{}).map(([classId,m])=>({...m,classId,accountId:i.accountId}));
  }else memberships=[i];
+ let failed=false;
  const rows=await Promise.all(memberships.filter(m=>validId(m.classId)&&validId(m.studentId)).map(async m=>{
   try{const c=await api.getDocFromServer(api.doc(p.db,'classes',m.classId));if(!c.exists()||c.data().active!==true)return null;
-   return {name,studentName:studentDisplayName(m.name),classId:m.classId,className:c.data().name,accountId:m.accountId||'',studentId:m.studentId,member:{...m,className:c.data().name,codeId}};
-  }catch(_){return null}
+   const className=String(c.data().name||'Lớp học');
+   return {name,studentName:studentDisplayName(m.name),classId:m.classId,className,accountId:m.accountId||'',studentId:m.studentId,member:{...m,className,codeId}};
+  }catch(_){failed=true;return null}
  }));
- return rows.filter(Boolean);
+ const valid=rows.filter(Boolean);
+ mark(failed?'failed':valid.length?'verified':'not-authorized');
+ return valid;
 }
 const sharedLegacyVerify=verifyMember;
 verifyMember=async function(force=false){
@@ -3093,16 +3098,45 @@ async function selectSharedClass(row){
  }
  switchProfile(row.name,false,preserve);
 }
+// A retry always ends with a visible result; Firebase reads are read-only here.
+function profileCheckDeadline(task,ms=12000){
+ let timer;
+ return Promise.race([Promise.resolve().then(task),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('profile-check-timeout')),ms);})]).finally(()=>clearTimeout(timer));
+}
+async function checkDeviceProfile(name){
+ const diagnostic={state:'checking'};
+ try{
+  const rows=await profileCheckDeadline(()=>sharedRowsForProfile(name,diagnostic));
+  return {rows,state:diagnostic.state};
+ }catch(e){
+  return {rows:[],state:e?.code==='permission-denied'?'not-authorized':'failed'};
+ }
+}
+function profileCheckSummary(groups,count){
+ const failed=groups.some(g=>g.state==='failed');
+ const denied=groups.some(g=>g.state==='not-authorized');
+ if(count)return {message:'Đã kiểm tra: tìm thấy '+count+' lớp được cấp quyền. Chọn lớp để tiếp tục học.',warning:failed||denied?'Một số hồ sơ khác chưa xác minh được. Hãy thử lại hoặc nhờ giáo viên kiểm tra.':''};
+ if(failed)return {message:'Chưa kiểm tra được hồ sơ do lỗi kết nối hoặc hệ thống. Hãy thử lại khi mạng ổn định; chưa cần xin mã mới.',warning:'Không xóa dữ liệu trình duyệt.'};
+ if(denied)return {message:'Chưa xác minh được quyền học của hồ sơ đã lưu. Nhờ giáo viên kiểm tra trạng thái học sinh và mã truy cập.',warning:'Không cần tạo học sinh mới; nếu cần, giáo viên có thể cấp lại mã cho hồ sơ hiện có.'};
+ return {message:'Đã kiểm tra: không tìm thấy phiên đăng nhập của học sinh trên trình duyệt này.',warning:'Hãy mở trang web bằng Chrome hoặc Safari trên đúng thiết bị đã kích hoạt lần đầu. Nếu vẫn không thấy tên học sinh, nhờ giáo viên cấp lại mã cho hồ sơ cũ.'};
+}
 showDeviceProfiles=async function(box){
  if(!box)return;
- box.innerHTML='<p class="muted mini">Đang kiểm tra các lớp đã được cấp quyền…</p>';if(!cloud.ready)return;
- const names=savedProfileNames();
- const groups=await Promise.all(names.map(async name=>{try{return {rows:await sharedRowsForProfile(name),failed:false};}catch(_){return {rows:[],failed:true};}}));
- if(!box.isConnected)return;
- const unavailable=groups.filter((g,i)=>g.failed||(names[i]!==PROFILE_DEFAULT&&!g.rows.length)).length;
- const rows=groups.flatMap(g=>g.rows).sort((a,b)=>Number(b.name===activeProfileName)-Number(a.name===activeProfileName));
- const unique=[...new Map(rows.slice().reverse().map(r=>[(r.accountId||r.name)+'|'+r.classId,r])).values()].sort((a,b)=>a.studentName.localeCompare(b.studentName,'vi')||a.className.localeCompare(b.className,'vi',{numeric:true}));
- box.innerHTML='<h3>Các lớp được cấp quyền trên thiết bị này</h3>'+(unique.length?unique.map((r,j)=>'<div class="builder-q" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><div><strong>'+esc(r.studentName)+'</strong><p class="muted mini">'+esc(r.className)+'</p></div><button type="button" class="btn '+(r.name===activeProfileName&&isStudent()&&enrollment.classId===r.classId?'light':'yellow')+' small" data-shared-row="'+j+'">'+(r.name===activeProfileName&&isStudent()&&enrollment.classId===r.classId?'Đang học · Mở lớp':'Vào lớp này')+'</button></div>').join(''):'<p class="muted mini">Chưa thấy hồ sơ được xác minh trên trình duyệt này.</p>')+(unavailable?'<p class="notice">Có hồ sơ chưa xác minh được. Có thể do mạng hoặc quyền học đã thay đổi. Hồ sơ không bị xóa; hãy kiểm tra lại trước khi xin mã mới.</p>':'')+'<p class="muted mini">Nếu đã kích hoạt trước đó, hãy mở link bằng đúng trình duyệt và thiết bị đã dùng (không mở ẩn danh hoặc đổi sang trình duyệt trong Zalo). Chọn tên học sinh ở trên; không cần nhập lại mã.</p><button type="button" class="btn light small" id="retryDeviceProfiles">↻ Kiểm tra lại hồ sơ</button>';
+ const marker={};box._profileCheck=marker;
+ box.innerHTML='<div role="status" aria-live="polite"><h3>Các lớp được cấp quyền trên thiết bị này</h3><p>Đang kiểm tra hồ sơ… Vui lòng chờ.</p></div><button type="button" class="btn light small" disabled>Đang kiểm tra…</button>';
+ if(!cloud.ready){
+  box.innerHTML='<h3>Các lớp được cấp quyền trên thiết bị này</h3><p role="status" class="notice">Chưa kết nối được hệ thống. Hãy chờ một lát rồi kiểm tra lại hoặc tải lại trang.</p><button type="button" class="btn light small" id="retryDeviceProfiles">↻ Kiểm tra lại hồ sơ</button>';
+  box.querySelector('#retryDeviceProfiles').onclick=()=>showDeviceProfiles(box);return;
+ }
+ let groups=[],unique=[];
+ try{
+  groups=await Promise.all(savedProfileNames().map(checkDeviceProfile));
+  const rows=groups.flatMap(g=>g.rows).sort((a,b)=>Number(b.name===activeProfileName)-Number(a.name===activeProfileName));
+  unique=[...new Map(rows.slice().reverse().map(r=>[(r.accountId||r.name)+'|'+r.classId,r])).values()].sort((a,b)=>a.studentName.localeCompare(b.studentName,'vi')||a.className.localeCompare(b.className,'vi',{numeric:true}));
+ }catch(_){groups=[{rows:[],state:'failed'}];}
+ if(!box.isConnected||box._profileCheck!==marker)return;
+ const result=profileCheckSummary(groups,unique.length);
+ box.innerHTML='<h3>Các lớp được cấp quyền trên thiết bị này</h3><div role="status" aria-live="polite"><p class="'+(unique.length?'muted':'notice')+'">'+esc(result.message)+'</p>'+(result.warning?'<p class="muted mini">'+esc(result.warning)+'</p>':'')+'<p class="muted mini">Lần kiểm tra: '+esc(new Date().toLocaleTimeString('vi-VN'))+'</p></div>'+(unique.length?unique.map((r,j)=>'<div class="builder-q" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><div><strong>'+esc(r.studentName)+'</strong><p class="muted mini">'+esc(r.className)+'</p></div><button type="button" class="btn '+(r.name===activeProfileName&&isStudent()&&enrollment.classId===r.classId?'light':'yellow')+' small" data-shared-row="'+j+'">'+(r.name===activeProfileName&&isStudent()&&enrollment.classId===r.classId?'Đang học · Mở lớp':'Vào lớp này')+'</button></div>').join(''):'')+'<button type="button" class="btn light small" id="retryDeviceProfiles">↻ Kiểm tra lại hồ sơ</button>';
  box.querySelector('#retryDeviceProfiles').onclick=()=>showDeviceProfiles(box);
  box.querySelectorAll('[data-shared-row]').forEach(b=>b.onclick=()=>selectSharedClass(unique[Number(b.dataset.sharedRow)]));
 };
