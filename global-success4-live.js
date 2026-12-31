@@ -44,7 +44,9 @@ async function load(n){
  if(metadata[n])return true;
  const capture=uid;
  const job=(async()=>{await registerStaff();const s=await api.getDocFromServer(ref(n,'catalog-0'));if(!s.exists())return false;
- const m=JSON.parse(s.data().payload);assert(m.hash===CFG[n].sha&&m.test===n&&m.tasks.length===CFG[n].tasks&&m.tasks.reduce((v,t)=>v+t.questions.length,0)===CFG[n].questions);
+ let m=JSON.parse(s.data().payload);assert(m.hash===CFG[n].sha&&m.test===n&&m.tasks.length===CFG[n].tasks&&m.tasks.reduce((v,t)=>v+t.questions.length,0)===CFG[n].questions);
+ if(owner!==capture||!permitted()||!isStaff())return false;
+ if(!hali&&typeof gvPrimaryRead==='function')m=await gvPrimaryRead(4,n,m);
  if(owner!==capture||!permitted()||!isStaff())return false;metadata[n]=m;putRows();return true})();
  loading[n]=job;try{return await job}finally{if(loading[n]===job)delete loading[n]}
 }
@@ -180,5 +182,5 @@ function panel(){
 }
 const prevAccount=account;account=function(){prevAccount();panel()};
 const gs4OldCount=modeCount;modeCount=function(c,m){return c.id===cat&&m.id==='gs4'?'Học kỳ I và II · Unit 1–20':gs4OldCount(c,m)};
-window.GlobalSuccess4Live={load,loadAll,root:gs4RootCatalog};
+window.GlobalSuccess4Live={load,loadAll,manualRows:n=>isAdmin()?(metadata[n]?.tasks||[]).filter(t=>!t.questions?.length):[],root:gs4RootCatalog};
 })();
