@@ -2926,7 +2926,7 @@ function switchProfile(n,teacher=false,preserveLink=false){
  let tabStored=false;try{sessionStorage.setItem(PROFILE_TAB,n);tabStored=sessionStorage.getItem(PROFILE_TAB)===n}catch(_){}
  if(!stored&&!tabStored)return toast('Trình duyệt đang chặn lưu phiên. Hãy bật lưu dữ liệu trang web.');
  const dest=new URL(location.pathname,location.origin);
- if(teacher)dest.hash='teacher-login';
+ if(teacher){dest.hash='teacher-login';if(params.get('worksheetAudit')==='2-9')dest.searchParams.set('worksheetAudit','2-9');}
  else if(preserveLink){const cid=params.get('class'),aid=params.get('assignment');if(validId(cid))dest.searchParams.set('class',cid);if(validId(aid))dest.searchParams.set('assignment',aid);}
  location.replace(dest.href);
 }
@@ -3379,7 +3379,7 @@ renderRoster=async function(cid,editing=null){
 };
 
 try {
-  route(location.hash==='#teacher-login'?'login':params.has('assignment')?'join':validId(params.get('class'))?'studentLogin':({'#ketqua':'history','#baocao':'report'}[location.hash]||'library'));
+  route((location.hash==='#teacher-login'||params.get('worksheetAudit')==='2-9'&&!params.has('assignment'))?'login':params.has('assignment')?'join':validId(params.get('class'))?'studentLogin':({'#ketqua':'history','#baocao':'report'}[location.hash]||'library'));
   initCloud();
 } catch (e) {
   console.error('Không thể mở trang học tập:',e);
@@ -4634,5 +4634,5 @@ const oldRoute=route;route=function(page){
 })();
 
 </script>
-<script src="worksheet-audit.js?v=20261231-1"></script>
+<script src="worksheet-audit.js?v=20261231-29"></script>
 </body></html>
