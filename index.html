@@ -941,8 +941,9 @@ function intro(){const w=active;if(!w)return route('library');if(w.g6Theory)retu
 function persistDraft(){if(active?.assigned)return;let all=load('drafts',{});all[draft.attempt]=draft;save('drafts',all)}
 const norm=s=>String(s).normalize('NFKC').trim().replace(/\s+/g,' ').replace(/[’‘]/g,"'").toLowerCase();
 const gvUnscored=q=>q.gvVerified===true&&q.manual===true;
+const gvHasKey=q=>[q.a,...(Array.isArray(q.accepted)?q.accepted:[]),...(Array.isArray(q.g9Answers)?q.g9Answers:[]),...(Array.isArray(q.accept)?q.accept:[])].some(v=>v!=null&&String(v).trim()!=='');
 const gvScoreTotal=w=>w.stations.reduce((n,s)=>n+s.questions.reduce((a,q)=>a+(gvUnscored(q)?0:(q.weight||1)),0),0);
-const isCorrect=(q,v)=>gvUnscored(q)?false:q.gvVerified&&q.type==='text'?gvTextEqual(q,v):q.g9Answers?([q.a,...q.g9Answers].some(a=>norm(a)===norm(v))):q.opwPair?String(v||'').replace(/\s/g,'')===q.a:q.wb?workbookCorrect(q,v):norm(q.a)===norm(v);
+const isCorrect=(q,v)=>q.manual||!gvHasKey(q)||v==null||!String(v).trim()||gvUnscored(q)?false:q.gvVerified&&q.type==='text'?gvTextEqual(q,v):q.g9Answers?([q.a,...q.g9Answers].some(a=>norm(a)===norm(v))):q.opwPair?String(v||'').replace(/\s/g,'')===q.a:q.wb?workbookCorrect(q,v):norm(q.a)===norm(v);
 const count=(s,i)=>s.questions.reduce((n,q,j)=>n+(isCorrect(q,draft.answers[i][j])?(q.weight||1):0),0);
 function quiz(){if(active?.stations?.[0]?.as2)return as2Quiz();if(isUnitTest(active))return testTaking();if(isWorkbook(active))return workbookQuiz();const w=active,s=w.stations[station],done=draft.checked.filter(Boolean).length,checked=draft.checked[station];app.innerHTML='<button class="back" data-page="library">‹ Thư viện (lưu tiến độ)</button><div class="page-heading"><h1>'+esc(w.title)+'</h1><p>'+esc(draft.name)+' · '+esc(draft.className)+'</p></div><div class="quiz-layout"><section class="panel quiz-main"><span class="tag">Trạm '+(station+1)+' / '+w.stations.length+'</span><h2 style="margin:8px 0 14px">'+esc(s.name)+'</h2>'+(s.gvBank?'':((w.g6Unit||w.g7Unit||w.g8Unit||w.g9Unit)?g6StationMedia(s):''))+(checked?'<div class="score"><strong>'+count(s,station)+'/'+(s.gvBank?s.questions.filter(q=>!gvUnscored(q)).length:s.questions.length)+'</strong><div>Đã kiểm tra · trạm đã khóa</div></div>':'')+(s.gvBank&&s.questions.some(gvUnscored)?'<p class="muted mini">Chỗ trống chưa có key GV không tính vào điểm.</p>':'')+(s.gvBank?gvBankMarkup(s,draft.answers[station],checked,'data-q',checked):s.questions.map((q,j)=>{let val=draft.answers[station][j];return '<div class="question"><p>'+ (j+1)+'. '+v2Format(gvDisplayText(q.q,w,s,q))+'</p>'+(q.type==='mc'?'<div class="opts">'+q.o.map((o,i)=>'<label class="option '+(checked?(isCorrect(q,o)?'correct':o===val?'wrong':''):'')+'"><input type="radio" name="q'+j+'" data-q="'+j+'" value="'+esc(o)+'" '+(o===val?'checked ':'')+(checked?'disabled':'')+'><span>'+v2Format(gvDisplayText(o,w,s,q))+'</span></label>').join('')+'</div>':'<input type="text" data-q="'+j+'" aria-label="Câu '+(j+1)+'" placeholder="Nhập đáp án..." value="'+esc(val)+'" '+(checked?'disabled class="'+(isCorrect(q,val)?'correct':'wrong')+'"':'')+'>')+(checked?'<div class="answer-explain">Đáp án đúng: '+esc(q.a)+(q.g9Explain?'<p>'+esc(q.g9Explain)+'</p>':'')+'</div>':'')+'</div>'}).join(''))+'<div class="submit-row"><span id="completion" class="muted mini"></span>'+(checked?(station<w.stations.length-1?'<button class="btn yellow" data-station="'+(station+1)+'">Tiếp tục trạm sau</button>':'<button class="btn light" data-page="history" hidden>Đã kiểm tra</button>'):'<button class="btn orange" id="check">Kiểm tra đáp án</button>')+'</div></section><section class="panel progress-panel"><h3>Tiến độ của em</h3><div class="progress-bar"><span style="width:'+(done/w.stations.length*100)+'%"></span></div><p class="muted mini">'+done+'/'+w.stations.length+' trạm đã hoàn thành</p><div class="station-nav">'+w.stations.map((s,i)=>'<button class="station-button '+(draft.checked[i]?'done ':'')+(i===station?'active':'')+'" data-station="'+i+'"><strong>'+(draft.checked[i]?'✓':i+1)+'</strong>Trạm '+(i+1)+'</button>').join('')+'</div>'+(done===w.stations.length?'<button class="btn green" id="submit" style="width:100%">Nộp bài cho giáo viên</button>':'<p class="muted mini">Hoàn thành đủ các trạm để mở nút nộp bài.</p>')+'</section></div>';const update=()=>{let answered=draft.answers[station].filter(a=>a.trim()).length;document.querySelector('#completion').textContent=checked?'Trạm đã đóng dấu ✓':answered+'/'+s.questions.length+' câu đã trả lời';const btn=document.querySelector('#check');if(btn)btn.disabled=answered!==s.questions.length};document.querySelectorAll('[data-q]').forEach(el=>el.addEventListener(el.type==='radio'||el.tagName==='SELECT'?'change':'input',()=>{draft.answers[station][+el.dataset.q]=el.value;persistDraft();update()}));update();const check=document.querySelector('#check');if(check)check.onclick=()=>{if(draft.checked[station]||draft.answers[station].some(a=>!a.trim()))return;draft.checked[station]=true;persistDraft();quiz()};const sub=document.querySelector('#submit');if(sub)sub.onclick=submit}
 let lastResult=null;
@@ -1617,7 +1618,8 @@ function gvCorrections(workList,manualList,patches,grade) {
     w.stations[p.station]={...st,context:p.newContext,questions:repl.map(x=>gvReplaceQuestion(qs[x.oldIndex],x))};done.push(p);continue;
    }
    if(p.kind==='question'){
-    if(!q||!Number.isInteger(p.station)||!Number.isInteger(p.question)||p.station<0||p.question<0||gvStable(q)!==gvStable(p.expected)||hasKey(q)||!gvValidReplacement(p.new)){rejected.push(keyOf(p)+' · câu hoặc dạng nhập gốc không khớp');continue;}
+    const reviewedAlternatives=!!(q&&p.reviewed===true&&p.repairAccepted===true&&q.type==='text'&&!q.manual&&typeof q.a==='string'&&q.a.includes('/')&&Array.isArray(q.accepted)&&q.accepted.length>=2&&p.new?.q===q.q&&p.new.type==='text'&&p.new.manual===false&&Array.isArray(p.new.accepted)&&p.new.accepted.length>=2&&p.new.accepted.includes(p.new.a));
+    if(!q||!Number.isInteger(p.station)||!Number.isInteger(p.question)||p.station<0||p.question<0||gvStable(q)!==gvStable(p.expected)||(hasKey(q)&&!reviewedAlternatives)||!gvValidReplacement(p.new)){rejected.push(keyOf(p)+' · câu hoặc dạng nhập gốc không khớp');continue;}
     qs[p.question]=gvReplaceQuestion(q,p.new);done.push(p);continue;
    }
    const valid=Number.isInteger(p.station)&&Number.isInteger(p.question)&&p.station>=0&&p.question>=0&&q&&q.q===p.stem&&eq(q.o,p.oldChoices)&&!hasKey(q)&&!q.opwPair&&!q.wb&&p.answers.every(a=>Array.isArray(a.choices)&&a.choices.length>=2&&a.choices.every(x=>typeof x==='string')&&typeof a.answer==='string'&&a.choices.filter(x=>x===a.answer).length===1)&&eq(p.answers.flatMap(a=>a.choices),p.oldChoices.map(cleanTrailing));
@@ -1638,12 +1640,12 @@ function gvCorrections(workList,manualList,patches,grade) {
  return {works,manuals,applied,rejected,promoted};
 }
 function gvEncodePack(pack){
- const b=new TextEncoder().encode(JSON.stringify(pack)),out=[],last=new Int32Array(65536);last.fill(-1);
+ const b=new TextEncoder().encode(JSON.stringify(pack)),out=[],last=new Int32Array(65536),prev=new Int32Array(b.length);last.fill(-1);prev.fill(-1);
  const h=i=>((b[i]*251+b[i+1])*251+b[i+2])&65535;
  for(let i=0;i<b.length;){const cp=out.length;out.push(0);let flags=0;
-  for(let bit=0;bit<8&&i<b.length;bit++){let len=0,dist=0;if(i+3<b.length){const j=last[h(i)];if(j>=0&&i-j<=65535){dist=i-j;while(len<258&&i+len<b.length&&b[j+len]===b[i+len])len++;}}
+  for(let bit=0;bit<8&&i<b.length;bit++){let len=0,dist=0;if(i+3<b.length){let j=last[h(i)],attempt=0;while(j>=0&&i-j<=65535&&attempt++<128){let n=0;if(len===0||b[j+len]===b[i+len]){while(n<258&&i+n<b.length&&b[j+n]===b[i+n])n++;if(n>len){len=n;dist=i-j;if(n===258||i+n===b.length)break;}}j=prev[j];}}
    if(len>=4){flags|=1<<bit;out.push(dist>>8,dist&255,len-3);}else{len=1;out.push(b[i]);}
-   for(let k=0;k<len&&i+k+2<b.length;k++)last[h(i+k)]=i+k;i+=len;
+   for(let k=0;k<len&&i+k+2<b.length;k++){const pos=i+k,key=h(pos);prev[pos]=last[key];last[key]=pos;}i+=len;
   }out[cp]=flags;
  }
  let str='';for(let i=0;i<out.length;i+=8192)str+=String.fromCharCode(...out.slice(i,i+8192));
@@ -1765,7 +1767,7 @@ function gvOldOrderPanel(el,adapter){
 
 function gvMountPanel(container,adapter){
  if(!adapter.allowed()||document.getElementById('gv-repair-panel'))return;
- const el=document.createElement('section');el.className=adapter.cls;el.id='gv-repair-panel';el.innerHTML='<h2>Đối chiếu đáp án GV <small>· Bản 2</small></h2><p>Nhập tệp bản sửa riêng cho lớp 6–9. Mọi câu phải khớp bản gốc; bản sửa cũ được giữ nguyên. Không sửa bài đã giao hoặc điểm đã nộp.</p><input type="file" id="gv-file" accept=".json,application/json"><button type="button" id="gv-preview">Kiểm tra bản sửa</button> <button type="button" id="gv-apply" disabled>Lưu bản đã xác nhận</button><pre id="gv-status" style="white-space:pre-wrap;overflow-wrap:anywhere" role="status"></pre>';container.prepend(el);
+ const el=document.createElement('section');el.className=adapter.cls;el.id='gv-repair-panel';el.innerHTML='<h2>Đối chiếu đáp án GV <small>· Bản 3</small></h2><p>Nhập tệp bản sửa riêng cho lớp 6–9. Mọi câu phải khớp bản gốc; bản sửa cũ được giữ nguyên. Không sửa bài đã giao hoặc điểm đã nộp.</p><input type="file" id="gv-file" accept=".json,application/json"><button type="button" id="gv-preview">Kiểm tra bản sửa</button> <button type="button" id="gv-apply" disabled>Lưu bản đã xác nhận</button><pre id="gv-status" style="white-space:pre-wrap;overflow-wrap:anywhere" role="status"></pre>';container.prepend(el);
  const file=el.querySelector('#gv-file'),preview=el.querySelector('#gv-preview'),apply=el.querySelector('#gv-apply'),status=el.querySelector('pre');let pending=null;gvExportCurriculumButton(el,adapter);gvOldOrderPanel(el,adapter);
  const key=p=>p.id+'|'+p.station+'|'+(p.kind==='station'?'station':p.question);
  const allowed=()=>{if(!adapter.allowed())throw Error('Phiên quản trị đã hết hạn.')};
@@ -2152,7 +2154,7 @@ setInterval(()=>{if(isStudent())verifyMember(true).catch(()=>{})},30000);
 /* Grade 6 version 2: protected, verified import plus teacher-review questions. */
 const isV2=w=>versionedProgram(w?.cat)&&Number(w.version)===2;
 const v2Format=s=>esc(s).replace(/«([^»]+)»/g,'<u>$1</u>').replace(/\n/g,'<br>');
-const v2Eq=(q,a)=>!q.manual&&(q.type==='mc'?String(a)===String(q.a):q.gvVerified?gvTextEqual(q,a):(q.accepted||[q.a]).some(x=>norm(x).replace(/-/g,' ')===norm(a).replace(/-/g,' ')));
+const v2Eq=(q,a)=>!q.manual&&gvHasKey(q)&&a!=null&&!!String(a).trim()&&(q.type==='mc'?String(a)===String(q.a):q.gvVerified?gvTextEqual(q,a):(q.accepted||[q.a]).some(x=>norm(x).replace(/-/g,' ')===norm(a).replace(/-/g,' ')));
 const pendingReview=r=>(r?.detail||[]).filter(q=>q.manual===true).length;
 const resultGradeLabel=r=>pendingReview(r)?'Chờ chấm':grade(r);
 function v2Quiz(){
@@ -2177,7 +2179,7 @@ function v2Quiz(){
   if(b.disabled||(precheck&&!draft.checked[station])||draft.answers[station].some(x=>!x.trim()))return;
   if(w.assigned&&!w.preview&&!integrity?.running)return route('locked');
   const result={attempt:draft.attempt,wid:w.id,name:draft.name,className:draft.className,title:w.title,score:0,total:numQ(w),date:new Date().toISOString(),minutes:Math.max(1,Math.round((Date.now()-draft.started)/60000)),detail:w.stations.flatMap((st,i)=>st.questions.map((q,j)=>({question:q.q,answer:draft.answers[i][j],expected:q.manual?(['grade7','grade8'].includes(w.cat)&&q.a?'Đáp án tham khảo: '+(q.accepted||[q.a]).join(' / '):'Giáo viên kiểm tra'):(q.accepted||[q.a]).join(' / '),manual:!!q.manual,correct:v2Eq(q,draft.answers[i][j]),station:i+1})))};
-  result.score=result.detail.filter(q=>q.correct).length;b.disabled=true;app.querySelectorAll('[data-v2-q]').forEach(x=>x.disabled=true);
+  result.score=w.stations.reduce((n,st,i)=>n+st.questions.reduce((m,q,j)=>m+(v2Eq(q,draft.answers[i][j])?(q.weight||1):0),0),0);b.disabled=true;app.querySelectorAll('[data-v2-q]').forEach(x=>x.disabled=true);
   try{if(w.preview){lastResult={...result,preview:true};draft=null;route('success')}else if(w.assigned){await submitAssigned(result)}else throw Error('Bài chưa được giáo viên giao.');}
   catch(e){showError(e);if(integrity?.running){app.querySelectorAll('[data-v2-q]').forEach(x=>x.disabled=!!done);refresh()}}
  };
@@ -4632,4 +4634,5 @@ const oldRoute=route;route=function(page){
 })();
 
 </script>
+<script src="worksheet-audit.js?v=20261231-1"></script>
 </body></html>
