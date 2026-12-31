@@ -1,4 +1,4 @@
-<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>NgocMinh English – Đối chiếu đáp án GV · Bản 2</title><style>
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>NgocMinh English – Đối chiếu đáp án GV · Bản 3</title><style>
 *{box-sizing:border-box}body{margin:0;background:#f5f0e8;color:#302a26;font-family:system-ui,-apple-system,Arial,sans-serif;font-size:17px}header{background:#264a3c;color:#fff;padding:18px 24px}header a{color:#fff;font-weight:650;display:inline-block}main{max-width:1000px;margin:auto;padding:30px 18px}h1{color:#782f42;font:700 32px Georgia,serif;margin:0 0 14px}h2{font-size:24px;margin:0 0 8px}p{line-height:1.6;margin:10px 0 18px}.panel{background:#fffdf7;border:1px solid #e1d9cb;border-radius:18px;padding:24px;margin:20px 0;box-shadow:0 6px 18px #302a2609}.ready,.notice{padding:16px;border-radius:10px;background:#e4efe5;border:1px solid #9bb8a0}.notice{background:#fff0cf;border-color:#dcb57b}button,input[type=file]{font:inherit;margin:6px 5px 6px 0}button{padding:12px 16px;border-radius:9px;border:1px solid #264a3c;color:#264a3c;background:#fff;font-weight:650;cursor:pointer}#gv-apply{background:#264a3c;color:white}button:disabled,#gv-apply:disabled{background:#eae6df;color:#777;border-color:#cfc7ba;cursor:not-allowed}input[type=file]{max-width:100%}pre{line-height:1.65;background:#f1f3ec;padding:14px;border-radius:8px;font-family:inherit}hr{margin:16px 0;border:0;border-top:1px solid #d7d0c4}
 </style></head><body><header><a href="/index.html?version=gv2-20261230">← NgocMinh English – về trang chính</a></header><main><h1>Cập nhật đáp án worksheet</h1><div id="session" role="status">Đang tìm phiên quản trị hiện có…</div><div id="work"></div></main><script>const norm=s=>String(s??'').normalize('NFKC').trim().replace(/\s+/g,' ').replace(/[’‘]/g,"'").toLowerCase();
 function gvStable(v){
@@ -193,7 +193,8 @@ function gvCorrections(workList,manualList,patches,grade) {
     w.stations[p.station]={...st,context:p.newContext,questions:repl.map(x=>gvReplaceQuestion(qs[x.oldIndex],x))};done.push(p);continue;
    }
    if(p.kind==='question'){
-    if(!q||!Number.isInteger(p.station)||!Number.isInteger(p.question)||p.station<0||p.question<0||gvStable(q)!==gvStable(p.expected)||hasKey(q)||!gvValidReplacement(p.new)){rejected.push(keyOf(p)+' · câu hoặc dạng nhập gốc không khớp');continue;}
+    const reviewedAlternatives=!!(q&&p.reviewed===true&&p.repairAccepted===true&&q.type==='text'&&!q.manual&&typeof q.a==='string'&&q.a.includes('/')&&Array.isArray(q.accepted)&&q.accepted.length>=2&&p.new?.q===q.q&&p.new.type==='text'&&p.new.manual===false&&Array.isArray(p.new.accepted)&&p.new.accepted.length>=2&&p.new.accepted.includes(p.new.a));
+    if(!q||!Number.isInteger(p.station)||!Number.isInteger(p.question)||p.station<0||p.question<0||gvStable(q)!==gvStable(p.expected)||(hasKey(q)&&!reviewedAlternatives)||!gvValidReplacement(p.new)){rejected.push(keyOf(p)+' · câu hoặc dạng nhập gốc không khớp');continue;}
     qs[p.question]=gvReplaceQuestion(q,p.new);done.push(p);continue;
    }
    const valid=Number.isInteger(p.station)&&Number.isInteger(p.question)&&p.station>=0&&p.question>=0&&q&&q.q===p.stem&&eq(q.o,p.oldChoices)&&!hasKey(q)&&!q.opwPair&&!q.wb&&p.answers.every(a=>Array.isArray(a.choices)&&a.choices.length>=2&&a.choices.every(x=>typeof x==='string')&&typeof a.answer==='string'&&a.choices.filter(x=>x===a.answer).length===1)&&eq(p.answers.flatMap(a=>a.choices),p.oldChoices.map(cleanTrailing));
@@ -214,12 +215,12 @@ function gvCorrections(workList,manualList,patches,grade) {
  return {works,manuals,applied,rejected,promoted};
 }
 function gvEncodePack(pack){
- const b=new TextEncoder().encode(JSON.stringify(pack)),out=[],last=new Int32Array(65536);last.fill(-1);
+ const b=new TextEncoder().encode(JSON.stringify(pack)),out=[],last=new Int32Array(65536),prev=new Int32Array(b.length);last.fill(-1);prev.fill(-1);
  const h=i=>((b[i]*251+b[i+1])*251+b[i+2])&65535;
  for(let i=0;i<b.length;){const cp=out.length;out.push(0);let flags=0;
-  for(let bit=0;bit<8&&i<b.length;bit++){let len=0,dist=0;if(i+3<b.length){const j=last[h(i)];if(j>=0&&i-j<=65535){dist=i-j;while(len<258&&i+len<b.length&&b[j+len]===b[i+len])len++;}}
+  for(let bit=0;bit<8&&i<b.length;bit++){let len=0,dist=0;if(i+3<b.length){let j=last[h(i)],attempt=0;while(j>=0&&i-j<=65535&&attempt++<128){let n=0;if(len===0||b[j+len]===b[i+len]){while(n<258&&i+n<b.length&&b[j+n]===b[i+n])n++;if(n>len){len=n;dist=i-j;if(n===258||i+n===b.length)break;}}j=prev[j];}}
    if(len>=4){flags|=1<<bit;out.push(dist>>8,dist&255,len-3);}else{len=1;out.push(b[i]);}
-   for(let k=0;k<len&&i+k+2<b.length;k++)last[h(i+k)]=i+k;i+=len;
+   for(let k=0;k<len&&i+k+2<b.length;k++){const pos=i+k,key=h(pos);prev[pos]=last[key];last[key]=pos;}i+=len;
   }out[cp]=flags;
  }
  let str='';for(let i=0;i<out.length;i+=8192)str+=String.fromCharCode(...out.slice(i,i+8192));
@@ -268,7 +269,7 @@ function gvExportCurriculumButton(el,adapter){
 
 function gvMountPanel(container,adapter){
  if(!adapter.allowed()||document.getElementById('gv-repair-panel'))return;
- const el=document.createElement('section');el.className=adapter.cls;el.id='gv-repair-panel';el.innerHTML='<h2>Đối chiếu đáp án GV · Bản 2</h2><p>Nhập tệp bản sửa riêng cho lớp 6–9. Mọi câu phải khớp bản gốc; bản sửa cũ được giữ nguyên. Không sửa bài đã giao hoặc điểm đã nộp.</p><input type="file" id="gv-file" accept=".json,application/json"><button type="button" id="gv-preview">Kiểm tra bản sửa</button> <button type="button" id="gv-apply" disabled>Lưu bản đã xác nhận</button><pre id="gv-status" style="white-space:pre-wrap;overflow-wrap:anywhere" role="status"></pre>';container.prepend(el);
+ const el=document.createElement('section');el.className=adapter.cls;el.id='gv-repair-panel';el.innerHTML='<h2>Đối chiếu đáp án GV · Bản 3</h2><p>Nhập tệp bản sửa riêng cho lớp 6–9. Mọi câu phải khớp bản gốc; bản sửa cũ được giữ nguyên. Không sửa bài đã giao hoặc điểm đã nộp.</p><input type="file" id="gv-file" accept=".json,application/json"><button type="button" id="gv-preview">Kiểm tra bản sửa</button> <button type="button" id="gv-apply" disabled>Lưu bản đã xác nhận</button><pre id="gv-status" style="white-space:pre-wrap;overflow-wrap:anywhere" role="status"></pre>';container.prepend(el);
  const file=el.querySelector('#gv-file'),preview=el.querySelector('#gv-preview'),apply=el.querySelector('#gv-apply'),status=el.querySelector('pre');let pending=null;gvExportCurriculumButton(el,adapter);
  const key=p=>p.id+'|'+p.station+'|'+(p.kind==='station'?'station':p.question);
  const allowed=()=>{if(!adapter.allowed())throw Error('Phiên quản trị đã hết hạn.')};
