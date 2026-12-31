@@ -1536,7 +1536,7 @@ function gvClozeMarkup(s,values,locked,attr,feedback){
  const content=parts.map((t,i)=>{if(i%2===0)return esc(t).replace(/\n/g,'<br>');const j=Number(t)-1,q=qs[j],opts=b.options[j],val=String(values[j]||''),key=q.a;
   const options=q.o.map((o,k)=>'<option value="'+esc(o)+'" '+(val===o?'selected':'')+'>'+esc(opts[k])+'</option>').join('');
   const input='<select '+attr+'="'+j+'" aria-label="Blank '+t+'" style="vertical-align:baseline;display:inline-block;width:auto;min-width:7em;max-width:100%;min-height:44px;margin:3px 2px;font:inherit;border-radius:8px;border:1px solid #9b927d;background:#fff;color:#282520;padding:3px 5px" '+(locked?'disabled':'')+'><option value="">Chọn '+t+'</option>'+options+'</select>';
-  const msg=feedback?(key?'<span style="font-weight:700;color:'+(val===key?'#25643d':'#a52222')+'"> '+(val===key?'✓':'✗ '+esc(opts[q.o.indexOf(key)]))+'</span>':'<small> · GV chưa xác nhận</small>'):'';
+  const msg=feedback?(key?'<span style="font-weight:700;color:'+(gvCandidates(q).some(a=>String(a)===val)?'#25643d':'#a52222')+'"> '+(gvCandidates(q).some(a=>String(a)===val)?'✓':'✗ '+esc(opts[q.o.indexOf(key)]))+'</span>':'<small> · GV chưa xác nhận</small>'):'';
   return '<span style="display:inline-block;max-width:100%">('+t+') '+input+msg+'</span>';
  }).join('');
  return '<div class="gv-bank"><p style="margin:8px 0;color:#625c50;font-size:.92em">Chọn đáp án ngay trong từng chỗ trống.</p><div style="line-height:1.9;overflow-wrap:anywhere;font-size:1.05em;padding:10px 2px">'+content+'</div></div>';
@@ -1550,7 +1550,7 @@ function gvBankMarkup(s,values=[],locked=false,attr='data-q',feedback=false){
  const parts=b.passage.split(/\(([1-4])\)\s*_{6}(?!_)/g);
  const content=parts.map((t,i)=>{if(i%2===0)return esc(t).replace(/\n/g,'<br>');
   const j=Number(t)-1,q=qs[j],val=String(values[j]||''),key=q.a,select='<select '+attr+'="'+j+'" aria-label="Blank '+t+'" style="vertical-align:baseline;display:inline-block;width:5.4em;min-height:44px;margin:3px 2px;font:inherit;border-radius:8px;border:1px solid #9b927d;background:#fff;color:#282520;padding:3px 5px" '+(locked?'disabled':'')+'><option value="">('+t+') —</option>'+q.o.map((o,k)=>'<option value="'+esc(o)+'" '+(val===o?'selected':'')+'>'+esc(b.options[k])+'</option>').join('')+'</select>';
-  const msg=feedback?(key?'<span style="font-weight:700;color:'+(val===key?'#25643d':'#a52222')+'"> '+(val===key?'✓':'✗ '+esc(key))+'</span>':'<small> · GV chưa xác nhận</small>'):'';
+  const msg=feedback?(key?'<span style="font-weight:700;color:'+(gvCandidates(q).some(a=>String(a)===val)?'#25643d':'#a52222')+'"> '+(gvCandidates(q).some(a=>String(a)===val)?'✓':'✗ '+esc(key))+'</span>':'<small> · GV chưa xác nhận</small>'):'';
   return '<span style="display:inline-block;max-width:100%">('+t+') '+select+msg+'</span>';
  }).join('');
  return '<div class="gv-bank"><div style="border:1px solid #d8d1c2;border-radius:12px;padding:12px;margin:10px 0;background:#fff"><strong>Choose A–D</strong>'+bank+'</div><div style="line-height:1.8;overflow-wrap:anywhere;font-size:1.05em;padding:10px 2px">'+content+'</div></div>';
