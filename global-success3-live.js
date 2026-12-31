@@ -44,7 +44,9 @@ async function load(n){
  if(metadata[n])return true;
  const capture=uid;
  const job=(async()=>{await registerStaff();const s=await api.getDocFromServer(ref(n,'catalog-0'));if(!s.exists())return false;
- const m=JSON.parse(s.data().payload);assert(m.hash===CFG[n].sha&&m.test===n&&m.tasks.length===CFG[n].tasks&&m.tasks.reduce((v,t)=>v+t.questions.length,0)===CFG[n].questions);
+ let m=JSON.parse(s.data().payload);assert(m.hash===CFG[n].sha&&m.test===n&&m.tasks.length===CFG[n].tasks&&m.tasks.reduce((v,t)=>v+t.questions.length,0)===CFG[n].questions);
+ if(owner!==capture||!permitted()||!isStaff())return false;
+ if(!hali&&typeof gvPrimaryRead==='function')m=await gvPrimaryRead(3,n,m);
  if(owner!==capture||!permitted()||!isStaff())return false;metadata[n]=m;putRows();return true})();
  loading[n]=job;try{return await job}finally{if(loading[n]===job)delete loading[n]}
 }
@@ -154,5 +156,5 @@ function panel(){
  v.onclick=async()=>{if(!isAdmin())return;busy(true);try{const done=await verifyAll(report);report('Đã kiểm tra: '+done.map(name).join('; '))}catch(e){report('Chưa xác minh: '+e.message)}finally{busy(false)}};
 }
 const prevAccount=account;account=function(){prevAccount();panel()};
-window.GlobalSuccess3Live={load,loadAll};
+window.GlobalSuccess3Live={load,loadAll,manualRows:n=>isAdmin()?(metadata[n]?.tasks||[]).filter(t=>!t.questions?.length):[]};
 })();
