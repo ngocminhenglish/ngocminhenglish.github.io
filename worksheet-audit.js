@@ -4,6 +4,7 @@
 'use strict';
 const focusGrades=new URLSearchParams(location.search).get('worksheetAudit')==='2-9';
 const GROUPS=focusGrades?Array.from({length:8},(_,i)=>'grade'+(i+2)):['grade1','grade2','grade3','grade4','grade5','grade6','grade7','grade8','grade9','grammar','starters','movers','flyers'];
+const reviewTasks=new Set(["v2-g6-u01-e20", "v2-g6-u02-e22", "v2-g6-u03-e22", "v2-g6-u04-e21", "v2-g6-u05-e25", "v2-g6-u06-e25", "v2-g6-u07-e24", "v2-g6-u08-e22", "v2-g6-u10-e22", "v2-g6-u11-e03", "v2-g6-u11-e24", "v2-g6-u12-e04", "v2-g6-u12-e26"]);
 const has=v=>v!==null&&v!==undefined&&String(v).trim()!=='';
 const keys=q=>[q.a,...(Array.isArray(q.accepted)?q.accepted:[]),...(Array.isArray(q.g9Answers)?q.g9Answers:[]),...(Array.isArray(q.accept)?q.accept:[])].filter(has);
 const compact=(v,max=6000)=>typeof v==='string'&&!v.startsWith('data:')?v.slice(0,max):undefined;
@@ -28,8 +29,9 @@ function auditRows(rows,c,manualIds,report){
     if(qi===0&&/đáp án\s*[:：]|answer key\s*[:：]/i.test([s.context,...qs.map(x=>x.q)].join(' '))){result.formatIssues++;add(w,s,si,qi,q,'Kiểm tra đáp án hiển thị trong đề');}
     if(qi===0&&/(?:^|[.·:]\s*)listen(?:ing)?\b/i.test(s.name||special?.name||'')&&!(s.audio||special?.audio||s.images?.length||s.art||w.audio||qs.some(x=>x.audio))){add(w,s,si,qi,q,'Kiểm tra hướng dẫn nghe và tệp âm thanh');}
     if(!variants.length){
-     const review=q.manual&&w.cat==='grade6'&&w.version===2&&/^(?:Writing|Phonetics)\s*·/i.test(w.title||'')&&/(?:write|paragraph|practi[cs]e saying|stressed words|email|composition|information below|what sport)/i.test([s.name,s.context,w.title].join(' '));
-     if(review){result.teacherReview++;result.missing++;add(w,s,si,qi,q,'Bài viết hoặc phát âm cần giáo viên đánh giá');}
+     const personal=q.manual&&w.cat==='grade6'&&w.version===2&&String(w.id).replace(/^nm-/,'')==='v2-g6-u12-e17'&&/would you like.+why/i.test(q.q||'');
+     const review=personal||q.manual&&w.cat==='grade6'&&w.version===2&&reviewTasks.has(String(w.id).replace(/^nm-/,''))&&/^(?:Writing|Phonetics)\s*·/i.test(w.title||'')&&/(?:write|paragraph|practi[cs]e saying|stressed words|email|composition|information below|what sport)/i.test([s.name,s.context,w.title].join(' '));
+     if(review){result.teacherReview++;add(w,s,si,qi,q,personal?'Câu hỏi ý kiến cá nhân cần giáo viên đánh giá':'Bài viết hoặc phát âm cần giáo viên đánh giá');}
      else{result.missing++;add(w,s,si,qi,q,'Thiếu đáp án');}continue;
     }
     if(q.manual||manualOnly){result.reviewWithKey++;add(w,s,si,qi,q,'Có đáp án tham khảo nhưng chưa tự chấm');continue;}
@@ -97,8 +99,8 @@ function mount(){
     const all=[...worksheets.filter(w=>w.cat===c&&(!focusGrades||(!w.flash&&!/-demo$/.test(w.id)&&(isTask(w)||w.stations?.some(s=>s.questions?.length))))),...practice,...manual],unique=[...new Map(all.filter(w=>w?.id).map(w=>[w.id,w])).values()];
     report.groups.push(auditRows(unique,c,new Set(manual.map(w=>w.id)),report));
    }
-   check();report.range=focusGrades?'2-9':'all';latest=report;download.disabled=false;
-   const headers=['Chương trình','Bài đã đọc','Câu','Có thể tự chấm*','Ô chưa có key, gồm cả tự luận','Có key cần xem lại','Lỗi dạng bài / chấm','Hoạt động chưa có câu','Câu dùng bản sửa GV','Trong đó viết / phát âm cần GV'];
+   check();report.missingExcludesTeacherReview=true;report.range=focusGrades?'2-9':'all';latest=report;download.disabled=false;
+   const headers=['Chương trình','Bài đã đọc','Câu','Có thể tự chấm*','Câu thiếu đáp án','Có key cần xem lại','Lỗi dạng bài / chấm','Hoạt động chưa có câu','Câu dùng bản sửa GV','Viết, phát âm và ý kiến riêng cần GV'];
    const t=document.createElement('table'),head=t.createTHead().insertRow();for(const h of headers){const th=document.createElement('th');th.textContent=h;head.append(th);}
    const body=t.createTBody();for(const g of report.groups){const tr=body.insertRow();for(const v of [displayCat(g.program),g.worksheets,g.questions,g.ready,g.missing,g.reviewWithKey,g.formatIssues+g.scoreFailures,g.manualActivities,g.verifiedQuestions,g.teacherReview])tr.insertCell().textContent=String(v);}
    const foot=document.createElement('p');foot.textContent='* Kiểm tra key và khả năng tự chấm theo dạng dữ liệu; không khẳng định từng key đúng nội dung hoặc bài thực tế đã lưu Firebase. Các bộ Cambridge/GS đặc biệt được kiểm tra cấu trúc. Các hoạt động Speaking/vẽ/thực hành cần phân loại riêng.';
