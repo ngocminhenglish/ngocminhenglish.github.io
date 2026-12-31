@@ -1,4 +1,4 @@
-<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>NgocMinh English – Đối chiếu đáp án GV · Bản 3</title><style>
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>NgocMinh English – Đối chiếu đáp án GV · Bản 4</title><style>
 *{box-sizing:border-box}body{margin:0;background:#f5f0e8;color:#302a26;font-family:system-ui,-apple-system,Arial,sans-serif;font-size:17px}header{background:#264a3c;color:#fff;padding:18px 24px}header a{color:#fff;font-weight:650;display:inline-block}main{max-width:1000px;margin:auto;padding:30px 18px}h1{color:#782f42;font:700 32px Georgia,serif;margin:0 0 14px}h2{font-size:24px;margin:0 0 8px}p{line-height:1.6;margin:10px 0 18px}.panel{background:#fffdf7;border:1px solid #e1d9cb;border-radius:18px;padding:24px;margin:20px 0;box-shadow:0 6px 18px #302a2609}.ready,.notice{padding:16px;border-radius:10px;background:#e4efe5;border:1px solid #9bb8a0}.notice{background:#fff0cf;border-color:#dcb57b}button,input[type=file]{font:inherit;margin:6px 5px 6px 0}button{padding:12px 16px;border-radius:9px;border:1px solid #264a3c;color:#264a3c;background:#fff;font-weight:650;cursor:pointer}#gv-apply{background:#264a3c;color:white}button:disabled,#gv-apply:disabled{background:#eae6df;color:#777;border-color:#cfc7ba;cursor:not-allowed}input[type=file]{max-width:100%}pre{line-height:1.65;background:#f1f3ec;padding:14px;border-radius:8px;font-family:inherit}hr{margin:16px 0;border:0;border-top:1px solid #d7d0c4}
 </style></head><body><header><a href="/index.html?version=gv2-20261230">← NgocMinh English – về trang chính</a></header><main><h1>Cập nhật đáp án worksheet</h1><div id="session" role="status">Đang tìm phiên quản trị hiện có…</div><div id="work"></div></main><script>const norm=s=>String(s??'').normalize('NFKC').trim().replace(/\s+/g,' ').replace(/[’‘]/g,"'").toLowerCase();
 function gvStable(v){
@@ -156,7 +156,7 @@ function gvMediaRepair(st,p,origin){
  return null;
 }
 
-function gvCorrections(workList,manualList,patches,grade) {
+function gvBaseCorrections(workList,manualList,patches,grade) {
  const works=[...workList], manuals=[...manualList], applied=[], rejected=[], promoted=[], clozeReady=gvClozePlan(workList,manualList,patches,grade);
  const idOf=x=>String(x?.id||'').replace(/^nm-/,'');
  const origin=new Map([...workList,...manualList].map(w=>[idOf(w),w]));
@@ -239,7 +239,133 @@ function gvDecodePack(raw){
  const d=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(out));if(d.schema!==2||d.grade!==p.grade)throw Error('Gói nén sai lớp');return d;
 }
 
-function gvPatches(rows,grade){const values=rows.filter(r=>typeof r.gvVerified==='string');if(values.length!==1)return [];try{const d=gvDecodePack(values[0].gvVerified);return [1,2].includes(d.schema)&&d.grade===grade&&Array.isArray(d.patches)?d.patches:[]}catch{return []}}
+/* Additional teacher fixes are bound to the effective station after older corrections. */
+function gvCorrections(workList,manualList,patches,grade){
+ const prior=(patches||[]).filter(x=>x?.kind!=='verifiedRows'),out=gvBaseCorrections(workList,manualList,prior,grade);
+ const newer=(patches||[]).filter(x=>x?.kind==='verifiedRows');
+ const byKey=new Set(),promotable=new Set();
+ const text=(x,n)=>typeof x==='string'&&x.trim().length>0&&x.length<=n;
+ const idOf=w=>String(w?.id||'').replace(/^nm-/,'');
+ for(const p of newer){
+  const key=p.id+'|'+p.station;
+  try{
+   if(p.g!==grade||!text(p.id,200)||!Number.isInteger(p.station)||p.station<0||byKey.has(key))throw Error('trùng vị trí');
+   byKey.add(key);
+   const matches=[...out.works,...out.manuals].filter(w=>idOf(w)===p.id);
+   const w=matches[0],st=w?.stations?.[p.station],qs=st?.questions;
+   if(matches.length!==1||!Array.isArray(qs)||gvHash([st.context,qs])!==p.expectedSha256)throw Error('đề hoặc đáp án gốc đã thay đổi');
+   if(!Array.isArray(p.changes)||!p.changes.length||p.changes.length>qs.length||('context'in p&&typeof p.context!=='string')||(p.context||'').length>60000||('title'in p&&!text(p.title,600)))throw Error('sai nội dung nhóm câu');
+   const changes=new Map(p.changes);
+   if(changes.size!==p.changes.length||[...changes.keys()].some(i=>!Number.isInteger(i)||i<0||i>=qs.length))throw Error('sai vị trí câu');
+   let count=0;
+   const questions=qs.flatMap((old,i)=>{
+    if(!changes.has(i))return [old];
+    const r=changes.get(i);
+    if(!r||typeof r!=='object')throw Error('thiếu câu');
+    if(r.remove===true&&Object.keys(r).length===1)return [];
+    const rows=r.rows||[r];if(!Array.isArray(rows)||!rows.length||rows.length>100)throw Error('sai nhóm câu');
+    return rows.map(x=>{
+     const q=x.q??old.q,o=x.o??(old.type==='mc'&&!r.rows?old.o:[]),a=x.a;
+     const mc=Array.isArray(o)&&o.length>0,accepted=x.accepted||[];
+     if(!text(q,12000)||!text(a,1000)||!Array.isArray(o)||!Array.isArray(accepted)||accepted.length>50||!accepted.every(v=>text(v,1000))||('gvFormat'in x&&!['order','sentence'].includes(x.gvFormat)))throw Error('sai định dạng câu '+(i+1));
+     if(mc&&(o.length<2||o.length>150||!o.every(y=>text(y,4000))||new Set(o).size!==o.length||![a,...accepted].every(y=>o.includes(y))))throw Error('đáp án ngoài lựa chọn ở câu '+(i+1));
+     if(st.gvBank&&(!mc||r.rows||o.join('')!==old.o.join('')))throw Error('sai bảng lựa chọn');
+     const result={...old,q,a,type:mc?'mc':'text',o,manual:false,gvVerified:true};
+     for(const k of ['accepted','accept','g9Answers','gvFormat'])delete result[k];
+     if(!mc)delete result.dropdown;
+     if(accepted.length)result.accepted=[...new Set([a,...accepted])];
+     if(x.gvFormat)result.gvFormat=x.gvFormat;
+     if(x.q&&x.q!==old.q&&old.context&&'context'in p)delete result.context;
+     count++;return result;
+    });
+   });
+   if(!questions.length||questions.length>600)throw Error('số câu không hợp lệ');
+   const next={...w,stations:[...w.stations]},station={...st,questions};
+   if('context'in p){
+    station.context=p.context;
+    if(st.gvBank&&p.context!==st.context){
+     const cut=p.context.lastIndexOf('\n\n'),passage=p.context.slice(0,cut);
+     const lines=p.context.slice(cut+2).trim().split('\n');
+     const options=st.gvBank.perBlank?lines.map(x=>x.replace(/^\d+\.\s*/,'').split(' | ')):lines;
+     const valid=cut>0&&options.length===questions.length&&(!st.gvBank.perBlank||options.every(x=>x.length===4))&&[...passage.matchAll(/\((\d+)\)\s*_{6}(?!_)/g)].length===questions.length;
+     if(valid)station.gvBank={...st.gvBank,passage,options};else delete station.gvBank;
+    }
+   }
+   if(p.title){
+    station.title=p.title;station.name=p.title;
+    if(next.stations.length===1){const prefix=String(w.title||'').split(' · ')[0];next.title=(!p.title.includes(' · ')&&String(w.title||'').includes(' · ')?prefix+' · ':'')+p.title;}
+   }
+   next.stations[p.station]=station;
+   const list=out.works.includes(w)?out.works:out.manuals;
+   list[list.indexOf(w)]=next;if(list===out.manuals)promotable.add(p.id);
+   out.applied.push({id:p.id,station:p.station,count});
+  }catch(e){out.rejected.push(key+' · '+e.message)}
+ }
+ for(const id of promotable){
+  const i=out.manuals.findIndex(w=>idOf(w)===id),w=out.manuals[i];
+  if(!w?.stations?.length||!w.stations.every(s=>s.questions?.length&&s.questions.every(q=>!q.manual&&String(q.a??'').trim())))continue;
+  out.manuals.splice(i,1);out.works.push({...w,cat:'grade'+grade,section:'unit',manualAll:false,title:String(w.title||'').replace(/\s*[·–-]?\s*Luyện tập (?:chưa chấm(?: điểm)?|· cần giáo viên chấm)/gi,'').trim()+' · Bài bổ sung'});out.promoted.push(id);
+ }
+ return out;
+}
+function gvDictionary(ds,ids){
+ const sel=new Set(ids),pieces=[];
+ for(const w of [...ds.works,...ds.manuals].filter(w=>sel.has(w.id)).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0)){
+   for(const st of w.stations){
+    if(st.context)pieces.push(st.context);
+    for(const q of st.questions)pieces.push(q.q,...(q.o||[]));
+   }
+ }
+ return pieces.join('\n');
+}
+// Reconstruct a private teacher pack from its original curriculum. Validate before use.
+async function gvOpenPack(raw,rows){
+ const p=JSON.parse(raw);
+ if(p.schema!==4)return gvDecodePack(raw);
+ const bad=()=>{throw Error('Bản sửa không khớp kho gốc. Vui lòng xuất lại worksheet.')};
+ if(p.encoding!=='gzip-delta'||typeof p.data!=='string'||p.data.length>80000||!Number.isInteger(p.size)||p.size<=0||p.size>2000000||![6,7,8,9].includes(p.grade))bad();
+ if(typeof DecompressionStream!=='function')throw Error('Cần trình duyệt hỗ trợ giải nén. Hãy cập nhật Chrome hoặc Safari.');
+ const bytes=Uint8Array.from(atob(p.data),c=>c.charCodeAt(0));
+ const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')).getReader();
+ const result=new Uint8Array(p.size);let offset=0;
+ for(;;){const {done,value}=await stream.read();if(done)break;if(offset+value.length>p.size){await stream.cancel();bad()}result.set(value,offset);offset+=value.length;}
+ if(offset!==p.size)bad();
+ const [ids,parts]=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(result));
+ if(!Array.isArray(ids)||!Array.isArray(parts)||parts.length%3!==1||parts.length>200000)bad();
+ const ds=gvRawDataset(rows,p.grade),dict=gvDictionary(ds,ids);
+ let text='';
+ for(let i=0;i<parts.length;i+=3){
+  if(typeof parts[i]!=='string')bad();
+  text+=parts[i];
+  if(i+1<parts.length){
+   const k=parts[i+1],n=parts[i+2];
+   if(!Number.isInteger(k)||k<0||!Number.isInteger(n)||n<=0||k+n>dict.length)bad();
+   text+=dict.slice(k,k+n);
+  }
+  if(text.length>2000000)bad();
+ }
+ const d=JSON.parse(text);
+ if(d.schema!==2||d.grade!==p.grade||!Array.isArray(d.patches))bad();
+ // The full pack checksum covers all expected station checksums. Rebuild them
+ // from the previous verified snapshot before comparing with the saved checksum.
+ const base=gvBaseCorrections(ds.works,ds.manuals,d.patches.filter(x=>x.kind!=='verifiedRows'),p.grade);
+ if(base.rejected.length)bad();
+ const indexed=new Map([...base.works,...base.manuals].map(w=>[String(w.id).replace(/^nm-/,''),w]));
+ for(const x of d.patches.filter(x=>x.kind==='verifiedRows')){
+   const st=indexed.get(x.id)?.stations?.[x.station];if(!st)bad();
+   x.expectedSha256=gvHash([st.context,st.questions]);
+ }
+ if(gvHash(d)!==p.sha)bad();
+ return d;
+}
+async function gvPatches(rows,grade){
+ const values=rows.filter(r=>r.gvVerified);
+ if(!values.length)return [];
+ if(values.length!==1)throw Error('Kho có nhiều bản sửa chưa hợp nhất.');
+ const d=await gvOpenPack(values[0].gvVerified,rows);
+ if(![1,2].includes(d.schema)||d.grade!==grade||!Array.isArray(d.patches))throw Error('Gói đáp án sai lớp.');
+ return d.patches;
+}
 function gvRawDataset(rows,grade){const groups=new Map();for(const r of rows){if(!/^\d+$|^v2-\d+$/.test(r.id))continue;const k=r.id.startsWith('v2-')?'v2':'legacy';if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r);}
  const works=[],manuals=[];for(const [k,rs] of groups){const sorted=rs.sort((a,b)=>a.index-b.index);if(sorted.some((r,i)=>r.index!==i||typeof r.payload!=='string'))throw Error('Gói dữ liệu gốc bị thiếu phần');const d=JSON.parse(sorted.map(r=>r.payload).join(''));const fix=x=>k==='v2'?{...x,id:String(x.id).startsWith('v2-')?x.id:'v2-'+x.id,version:2}:x;works.push(...(d.worksheets||[]).filter(w=>w.cat==='grade'+grade).map(fix));manuals.push(...(d.globals?.['G'+grade+'_MANUAL']||[]).map(fix))}
  return {works,manuals};
@@ -255,7 +381,7 @@ function gvExportCurriculumButton(el,adapter){
    s.textContent='Đang đọc kho worksheet lớp '+g+'…';
    const rows=await adapter.rows(g),dataset=gvRawDataset(rows,g);
    if(!dataset.works.length&&!dataset.manuals.length)throw Error('Không tìm thấy worksheet lớp '+g+'.');
-   grades[g]={works:dataset.works,manuals:dataset.manuals,verifiedOverlay:gvPatches(rows,g)};
+   grades[g]={works:dataset.works,manuals:dataset.manuals,verifiedOverlay:await gvPatches(rows,g)};
   }
   if(!adapter.allowed())throw Error('Phiên quản trị đã hết hạn.');
   const data={schema:1,site:location.hostname,exportedAt:new Date().toISOString(),scope:'worksheet only; private admin data',grades};
@@ -267,43 +393,116 @@ function gvExportCurriculumButton(el,adapter){
 // Regrade only unambiguous, previously submitted labelled-order groups.
 // The student answers and verified keys are read inside the authenticated admin session.
 
+// These fingerprints identify reviewed addenda. All lesson content remains in the staff-only catalog.
+const gvPrimaryDigests={"3-3":"7616e53e2ec27c8661146e0e781a77b4539c6f72e5f4fe59e431db1352a487ea","3-5":"0ba7d47a012d2962fedd3f79247602b1cb786d264acda5f7173fe89ea0244c31","3-9":"9cd818a3f2c4027604ea97310e0efb3f8ecc434e23f08f73aa88feccf44040c1","3-10":"4e1191038ec938c74977ff13ca74a58795adad9bec16843e47f260d66576f2e2","4-13":"a42ecafbbebda6152678ca0f78fa00381313e618262dd08c26fa2c07c07ffb8c","4-12":"f4e168fb3439e420a2bd5f8a8da4b8803a3a47f59aa656666cc0707168c3b6f9"};
+function gvPrimaryRef(g,u,suffix){
+ if(g===3)return api.doc(db,'globalSuccess3','unit'+u,'tasks',suffix);
+ if(g===4)return api.doc(db,'curriculum','grade4','tasks','gs4-u'+String(u).padStart(2,'0')+'-'+suffix);
+ throw Error('Sai cấp lớp.');
+}
+function gvPrimaryMerge(m,d,g,u){
+ if(!m||m.test!==u||d.g!==g||d.u!==u||!Object.hasOwn(gvPrimaryDigests,g+'-'+u)||gvHash(d)!==gvPrimaryDigests[g+'-'+u])throw Error('Gói bài tiểu học chưa khớp.');
+ const next={...m,tasks:[...m.tasks]};
+ for(const p of d.fixes){
+  const i=next.tasks.findIndex(t=>t.id===p.id),t=next.tasks[i];
+  if(!t||t.questions?.length!==0||gvHash([t.id,t.name,t.prompt])!==p.source)throw Error('Khác đề gốc lớp '+g+', Unit '+u+', '+p.id);
+  if(g===4&&u===12&&(!m.counts?.track01||t.audio!==1||!p.questions.every(q=>t.extra?.includes(q.pic)&&m.counts[q.pic])))throw Error('Thiếu hình hoặc âm thanh gốc Unit 12');
+  if(g===4&&u===13&&(!t.extra?.includes('e5_p1')||!m.counts?.e5_p1))throw Error('Thiếu hình gốc Unit '+u);
+  next.tasks[i]={...t,...(g===4&&u===12?{extra:['l1_row1']}:{}),name:p.name,prompt:p.prompt,kind:'regular',questions:p.questions};
+ }
+ return next;
+}
+async function gvPrimaryRead(g,u,m){
+ if(!Object.hasOwn(gvPrimaryDigests,g+'-'+u)||!isStaff()||!canProgram('grade'+g))return m;
+ try{
+  const s=await api.getDocFromServer(gvPrimaryRef(g,u,'supplement-0'));
+  if(s.exists()&&isStaff()&&canProgram('grade'+g))return gvPrimaryMerge(m,JSON.parse(s.data().payload),g,u);
+ }catch(e){console.warn('Chưa đọc được bài bổ sung lớp '+g+', Unit '+u,e.code||e.message)}
+ return m;
+}
+async function gvPrimaryPlan(payload,allowed){
+ const ready=[],notes=[];
+ for(const d of payload.primary||[]){
+  allowed();const {g,u}=d;
+  if(!Number.isInteger(g)||!Number.isInteger(u)||gvPrimaryDigests[g+'-'+u]!==gvHash(d))throw Error('Gói bổ sung chưa được đối chiếu.');
+  const label='Lớp '+g+' · Unit '+u;
+  try{
+   const ref=gvPrimaryRef(g,u,'supplement-0'),src=gvPrimaryRef(g,u,'catalog-0');
+   const [old,cat]=await Promise.all([api.getDocFromServer(ref),api.getDocFromServer(src)]);allowed();
+   if(!cat.exists())throw Error('chưa có danh mục gốc');
+   const original=cat.data().payload;gvPrimaryMerge(JSON.parse(original),d,g,u);
+   const body=JSON.stringify(d);
+   if(old.exists()){
+    if(old.data().payload!==body)throw Error('đã có bản bổ sung khác, giữ nguyên');
+    notes.push(label+' đã có bản sửa.');continue;
+   }
+   ready.push({ref,src,original,body,label});notes.push(label+' khớp '+d.fixes.reduce((s,x)=>s+x.questions.length,0)+' câu bổ sung.');
+  }catch(e){notes.push(label+' chưa áp dụng ('+(e.code||e.message)+').')}
+ }
+ return {ready,notes};
+}
+async function gvPrimarySave(plans,allowed){
+ const notes=[];
+ for(const p of plans){
+  allowed();
+  try{
+   await api.runTransaction(db,async tx=>{
+    const [old,src]=await Promise.all([tx.get(p.ref),tx.get(p.src)]);allowed();
+    if(!src.exists()||src.data().payload!==p.original||old.exists()&&old.data().payload!==p.body)throw Error('dữ liệu đã thay đổi');
+    if(!old.exists())tx.set(p.ref,{index:0,payload:p.body});
+   });
+   const saved=await api.getDocFromServer(p.ref);allowed();
+   if(!saved.exists()||saved.data().payload!==p.body)throw Error('chưa đọc lại được');
+   notes.push(p.label+' đã lưu và đọc lại.');
+  }catch(e){notes.push(p.label+' chưa xác nhận lưu ('+(e.code||e.message)+').')}
+ }
+ return notes;
+}
+
 function gvMountPanel(container,adapter){
  if(!adapter.allowed()||document.getElementById('gv-repair-panel'))return;
- const el=document.createElement('section');el.className=adapter.cls;el.id='gv-repair-panel';el.innerHTML='<h2>Đối chiếu đáp án GV · Bản 3</h2><p>Nhập tệp bản sửa riêng cho lớp 6–9. Mọi câu phải khớp bản gốc; bản sửa cũ được giữ nguyên. Không sửa bài đã giao hoặc điểm đã nộp.</p><input type="file" id="gv-file" accept=".json,application/json"><button type="button" id="gv-preview">Kiểm tra bản sửa</button> <button type="button" id="gv-apply" disabled>Lưu bản đã xác nhận</button><pre id="gv-status" style="white-space:pre-wrap;overflow-wrap:anywhere" role="status"></pre>';container.prepend(el);
+ const el=document.createElement('section');el.className=adapter.cls;el.id='gv-repair-panel';el.innerHTML='<h2>Đối chiếu đáp án GV · Bản 4</h2><p>Chọn tệp đã đối chiếu của NgocMinh. Mỗi phần được kiểm tra với đề gốc trước khi lưu. Bài đã giao và điểm cũ được giữ nguyên.</p><input type="file" id="gv-file" accept=".json,application/json"><button type="button" id="gv-preview">Kiểm tra bản sửa</button> <button type="button" id="gv-apply" disabled>Lưu bản đã xác nhận</button><pre id="gv-status" style="white-space:pre-wrap;overflow-wrap:anywhere" role="status"></pre>';container.prepend(el);
  const file=el.querySelector('#gv-file'),preview=el.querySelector('#gv-preview'),apply=el.querySelector('#gv-apply'),status=el.querySelector('pre');let pending=null;gvExportCurriculumButton(el,adapter);
- const key=p=>p.id+'|'+p.station+'|'+(p.kind==='station'?'station':p.question);
+ const key=p=>p.id+'|'+p.station+'|'+(p.kind==='verifiedRows'?'verifiedRows':p.kind==='station'?'station':p.question);
  const allowed=()=>{if(!adapter.allowed())throw Error('Phiên quản trị đã hết hạn.')};
  async function validate(payload){
   allowed();
   const packs=payload.schema===2&&Array.isArray(payload.grades)?payload.grades:payload.schema===1?[payload]:null;
   if(!packs?.length||packs.length>4||new Set(packs.map(p=>p.grade)).size!==packs.length)throw Error('Tệp bản sửa không hợp lệ.');
   const plans=[],messages=[];
-  for(const p of packs){
-   allowed();if(![6,7,8,9].includes(p.grade)||!Array.isArray(p.patches)||!p.patches.length||new Set(p.patches.map(key)).size!==p.patches.length)throw Error('Gói lớp không hợp lệ.');
-   const rows=await adapter.rows(p.grade),targets=rows.filter(r=>/^\d+$/.test(r.id)&&r.index===0);
+  for(const input of packs){
+   allowed();
+   if(![6,7,8,9].includes(input.grade))throw Error('Gói lớp không hợp lệ.');
+   const rows=await adapter.rows(input.grade),targets=rows.filter(r=>/^\d+$/.test(r.id)&&r.index===0);
+   const packed=typeof input.archive==='string';
+   if(packed&&payload.site!==location.hostname)throw Error('Đây là bản sửa dành riêng cho NgocMinh English.');
+   const p=packed?await gvOpenPack(input.archive,rows):input;
+   if(p.grade!==input.grade||!Array.isArray(p.patches)||!p.patches.length||new Set(p.patches.map(key)).size!==p.patches.length)throw Error('Các vị trí sửa bị trùng hoặc thiếu.');
    if(targets.length!==1)throw Error('Không thấy phần đầu gói gốc lớp '+p.grade);
    const oldRaw=targets[0].gvVerified||'';
    if(rows.some(r=>r.id!==targets[0].id&&r.gvVerified))throw Error('Có nhiều bản sửa đang lưu, dừng để tránh ghi đè.');
    let merged=p.patches;
    if(oldRaw){
-    const old=gvDecodePack(oldRaw),next=new Map(p.patches.map(x=>[key(x),x]));
+    const old=await gvOpenPack(oldRaw,rows),next=new Map(p.patches.map(x=>[key(x),x]));
     if(![1,2].includes(old.schema)||old.grade!==p.grade||!Array.isArray(old.patches)||old.patches.some(x=>next.has(key(x))&&gvStable(next.get(key(x)))!==gvStable(x)))throw Error('Lớp '+p.grade+': bản mới xung đột với bản sửa cũ. Dừng lưu.');
-    merged=[...old.patches,...p.patches.filter(x=>!old.patches.some(o=>key(o)===key(x)))];
+    if(packed&&old.patches.some(x=>!next.has(key(x))))throw Error('Lớp '+p.grade+' có bản sửa riêng ngoài gói. Xuất lại kho để giữ đủ bản cũ.');
+    if(!packed)merged=[...old.patches,...p.patches.filter(x=>!old.patches.some(o=>key(o)===key(x)))];
     // A station-wide correction must not overlap an older distinct correction.
-    if(merged.some((x,i)=>merged.some((y,j)=>i!==j&&x.id===y.id&&x.station===y.station&&(x.reviewed===true||y.reviewed===true))))throw Error('Lớp '+p.grade+': có bản sửa trùng nhóm câu. Dừng lưu để bảo toàn dữ liệu.');
+    if(merged.some((x,i)=>merged.some((y,j)=>i!==j&&x.kind!=='verifiedRows'&&y.kind!=='verifiedRows'&&x.id===y.id&&x.station===y.station&&(x.reviewed===true||y.reviewed===true))))throw Error('Lớp '+p.grade+': có bản sửa trùng nhóm câu. Dừng lưu để bảo toàn dữ liệu.');
    }
    const d=gvRawDataset(rows,p.grade),out=gvCorrections(d.works,d.manuals,merged,p.grade);
    if(out.applied.length!==merged.length||out.rejected.length)throw Error('Lớp '+p.grade+': khớp '+out.applied.length+'/'+merged.length+' vị trí. '+out.rejected.join('\n'));
-   const raw=gvEncodePack({schema:2,grade:p.grade,patches:merged});
+   const raw=packed?input.archive:gvEncodePack({schema:2,grade:p.grade,patches:merged});
    if(new TextEncoder().encode(raw).length>80000)throw Error('Gói lớp '+p.grade+' vượt kích thước an toàn.');
-   plans.push({grade:p.grade,target:targets[0].id,oldRaw,oldPayload:targets[0].payload,raw});
+   if(raw!==oldRaw)plans.push({grade:p.grade,target:targets[0].id,oldRaw,oldPayload:targets[0].payload,raw});
    messages.push('Lớp '+p.grade+': khớp '+out.applied.length+'/'+merged.length+' mục sửa; '+out.applied.reduce((n,r)=>n+r.count,0)+' câu sau sửa; '+out.promoted.length+' bài chuyển tự chấm.');
   }
-  return {plans,messages};
+  const {ready,notes}=await gvPrimaryPlan(payload,allowed);messages.push(...notes);
+  return {plans,messages,ready};
  }
  file.onchange=()=>{pending=null;apply.disabled=true;status.textContent=file.files?.[0]?'Đã chọn tệp. Bấm Kiểm tra bản sửa.':'Chọn tệp JSON trước khi kiểm tra.'};
- preview.onclick=async()=>{pending=null;apply.disabled=true;preview.disabled=true;file.disabled=true;status.textContent='Đang kiểm tra dữ liệu riêng trên Firebase…';try{allowed();if(!file.files?.[0])throw Error('Chọn tệp bản sửa');const raw=await file.files[0].text();if(raw.length>2000000)throw Error('Tệp quá lớn');const payload=JSON.parse(raw),x=await validate(payload);pending={payload,...x};status.textContent=x.messages.join('\n')+'\nTất cả khớp. Có thể lưu; bản sửa cũ được bảo toàn.';apply.disabled=false;}catch(e){status.textContent='Chưa thể lưu: '+(e.message||e.code||e);pending=null;}finally{preview.disabled=false;file.disabled=false}};
- apply.onclick=async()=>{if(!pending||!adapter.allowed()||!confirm('Lưu toàn bộ bản sửa đã kiểm tra vào thư viện riêng? Bài đã giao và điểm cũ không thay đổi.'))return;apply.disabled=true;preview.disabled=true;file.disabled=true;try{const x=await validate(pending.payload);allowed();await adapter.saveMany(x.plans);for(const p of x.plans){const after=await adapter.rows(p.grade);if(after.find(r=>r.id===p.target)?.gvVerified!==p.raw)throw Error('Chưa xác nhận được lớp '+p.grade+' sau lưu.')}status.textContent=x.messages.join('\n')+'\nĐã lưu và đọc lại chính xác cả '+x.plans.length+' khối lớp. Đã cập nhật kho worksheet. Quay về trang chính bằng liên kết phía trên.';pending=null;}catch(e){status.textContent+='\nChưa xác nhận lưu: '+(e.message||e.code||e)}finally{preview.disabled=false;file.disabled=false}};
+ preview.onclick=async()=>{pending=null;apply.disabled=true;preview.disabled=true;file.disabled=true;status.textContent='Đang kiểm tra dữ liệu riêng trên Firebase…';try{allowed();if(!file.files?.[0])throw Error('Chọn tệp bản sửa');const raw=await file.files[0].text();if(raw.length>2000000)throw Error('Tệp quá lớn');const payload=JSON.parse(raw),x=await validate(payload);if(!x.plans.length&&!x.ready.length){status.textContent=x.messages.join('\n')+'\nKhông có thay đổi có thể lưu. Không cần lưu lại.';return;}pending={payload,...x};status.textContent=x.messages.join('\n')+'\nCó thể lưu các phần đã khớp. Những phần báo lỗi sẽ được giữ nguyên.';apply.disabled=false;}catch(e){status.textContent='Chưa thể lưu: '+(e.message||e.code||e);pending=null;}finally{preview.disabled=false;file.disabled=false}};
+ apply.onclick=async()=>{if(!pending||!adapter.allowed()||!confirm('Lưu toàn bộ bản sửa đã kiểm tra vào thư viện riêng? Bài đã giao và điểm cũ không thay đổi.'))return;apply.disabled=true;preview.disabled=true;file.disabled=true;try{const x=await validate(pending.payload);allowed();if(!x.plans.length&&!x.ready.length){status.textContent=x.messages.join('\n');pending=null;return;}if(x.ready.length!==pending.ready.length||x.ready.some((p,i)=>p.body!==pending.ready[i].body)||x.plans.length!==pending.plans.length||x.plans.some((p,i)=>p.oldRaw!==pending.plans[i].oldRaw||p.raw!==pending.plans[i].raw||p.grade!==pending.plans[i].grade))throw Error('Kho đã thay đổi từ lúc kiểm tra. Hãy kiểm tra lại.');if(x.plans.length)await adapter.saveMany(x.plans);for(const p of x.plans){const after=await adapter.rows(p.grade);if(after.find(r=>r.id===p.target)?.gvVerified!==p.raw||!(await gvPatches(after,p.grade)).length)throw Error('Chưa xác nhận được lớp '+p.grade+' sau lưu.')}const notes=await gvPrimarySave(x.ready,allowed);status.textContent=x.messages.join('\n')+'\nĐã lưu và đọc lại '+x.plans.length+' gói lớp 6–9 có thay đổi.\n'+notes.join('\n')+'\nTải lại trang chính để xem kết quả.';pending=null;}catch(e){status.textContent+='\nChưa xác nhận lưu: '+(e.message||e.code||e)}finally{preview.disabled=false;file.disabled=false}};
 }
 
 const PERSONAL_FIREBASE_CONFIG = {"apiKey":"AIzaSyDR-DQw65jytxGSjC8H0w228EyJAZV7xwQ","authDomain":"ngocminh-english.firebaseapp.com","projectId":"ngocminh-english","storageBucket":"ngocminh-english.firebasestorage.app","messagingSenderId":"728680531300","appId":"1:728680531300:web:03587a1ecfc396842fa671"};
