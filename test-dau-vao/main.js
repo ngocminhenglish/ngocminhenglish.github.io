@@ -1,17 +1,27 @@
 /* NgocMinh English – a separate intake roster with the site's normal phone/code login. */
 (()=>{
 'use strict';
-const CID='nmTestDauVao01',AID='nmThcsCoBan40V1',NAME='Test đầu vào',TITLE='Bài Test đầu vào THCS',KEY='nm-intake-import';
+const DEFAULT='nmTestDauVao01';
+let CID=DEFAULT,NAME='Test đầu vào',CAT='grammar';
+function bind(id,name,cat){CID=id;NAME=name;CAT=cat}
+function selectClass(){
+ const matches=cloud.classes.filter(c=>c.active&&!c.archived&&nmIntakeName(c.name));
+ if(matches.length>1)throw Error('duplicate');
+ const c=matches[0];
+ if(c)bind(c.id,c.name,catForProgram(c.program));else bind(DEFAULT,'Test đầu vào','grammar');
+}
+const AID='nmThcsCoBan40V1',TITLE='Bài Test đầu vào THCS',KEY='nm-intake-import';
 const classDoc=()=>api.doc(db,'classes',CID),sourceRef=()=>api.doc(db,'curriculum','nmEntranceDesk','tasks','word_thcs_01');
 const staff=()=>isAdmin()&&cloud.user?.uid===auth?.currentUser?.uid;
-const member=()=>isStudent()&&enrollment?.classId===CID&&auth?.currentUser?.isAnonymous&&cloud.user?.uid===auth.currentUser.uid;
+const member=()=>{
+ if(!isStudent()||!nmIntakeName(enrollment?.className)||!auth?.currentUser?.isAnonymous||cloud.user?.uid!==auth.currentUser.uid)return false;
+ bind(enrollment.classId,enrollment.className,enrollment.cat);return true;
+};
 const el=s=>app.querySelector(s);
 const entered=()=>{try{return sessionStorage.getItem(KEY)}catch{return null}};
 let initError='',opening=null,launch=nmLaunchEntry||!!entered(),ready=false,pendingFor='',run=null;
 const notify=state=>{pendingFor=state&&member()?auth.currentUser.uid+':'+enrollment.studentId:'';window.BirthdayProfiles?.center?.repaint?.()};
 window.nmEntryPending=i=>i?.type==='student'&&i.member?.classId===CID&&pendingFor===i.uid+':'+i.member.studentId;
-const nav=document.createElement('button');nav.dataset.page='entrance';nav.type='button';nav.textContent='Bài Test đầu vào';nav.setAttribute('data-admin','');nav.hidden=!isAdmin();
-document.querySelector('.staff-nav [data-page="classes"]').after(nav);
 pages.entrance='Bài Test đầu vào';
 const style=document.createElement('style');
 style.textContent=`
@@ -29,19 +39,19 @@ style.textContent=`
 .nm-en-confirm{max-width:min(95vw,460px);border:0;border-radius:14px;background:#fffcf4;color:var(--ink);padding:24px}.nm-en-confirm::backdrop{background:#1e211d66}
 @media(max-width:700px){.nm-entry-bar{top:0;padding:6px 8px;gap:6px;font-size:14px}}
 `;document.head.append(style);
-function valid(d){return d&&d.title===TITLE&&d.className===NAME&&d.cat==='grammar'&&d.total===40}
+function valid(d){return d&&d.title===TITLE&&d.className===NAME&&d.cat===CAT&&d.total===40}
 async function ensure(){
  if(!staff())return;
- const user=cloud.user.uid;
+ selectClass();const user=cloud.user.uid;
  const check=()=>{if(!staff()||user!==cloud.user.uid)throw Error('Vui lòng đăng nhập lại bằng tài khoản quản trị.')};
  const c=await api.runTransaction(db,async tx=>{
   const old=await tx.get(classDoc());check();
   if(old.exists()){
    const v=old.data();
-   if(v.name!==NAME||v.program!=='Grammar'||v.archived||!v.active)throw Error('Tên hoặc trạng thái lớp đã thay đổi. Cần kiểm tra trước khi mở.');
+   if(v.name!==NAME||catForProgram(v.program)!==CAT||!CAT||v.archived||!v.active)throw Error('Tên hoặc trạng thái lớp đã thay đổi. Cần kiểm tra trước khi mở.');
    return v;
   }
-  if(cloud.classes.some(x=>x.name===NAME&&!x.archived))throw Error('Đã có lớp trùng tên. Vui lòng kiểm tra trước khi tạo lớp mới.');
+  if(CID!==DEFAULT||cloud.classes.some(x=>nmIntakeName(x.name)&&!x.archived))throw Error('Đã có lớp trùng tên. Vui lòng kiểm tra trước khi tạo lớp mới.');
   const v={name:NAME,program:'Grammar',teacherEmails:[],active:true};tx.set(classDoc(),v);return v;
  });
  check();if(!getClass(CID))cloud.classes.unshift({id:CID,...c});
@@ -56,7 +66,7 @@ async function ensure(){
   await api.runTransaction(db,async tx=>{
    const snap=await tx.get(ref);check();if(snap.exists()){if(!valid(snap.data()))throw Error('Đã có đề khác.');return}
    tx.set(sourceRef(),{index:1,payload:packet.doc});
-   tx.set(ref,{title:TITLE,unit:NAME,cat:'grammar',total:40,payload:JSON.stringify(packet.paper),className:NAME,active:true,createdAt:api.serverTimestamp(),createdBy:user});
+   tx.set(ref,{title:TITLE,unit:NAME,cat:CAT,total:40,payload:JSON.stringify(packet.paper),className:NAME,active:true,createdAt:api.serverTimestamp(),createdBy:user});
   });
  }
  check();ready=true;try{sessionStorage.removeItem(KEY)}catch{}
@@ -64,7 +74,7 @@ async function ensure(){
 function prepare(){
  if(opening)return opening;
  initError='';
- opening=ensure().catch(e=>{ready=false;initError=e.code?'Không thể đồng bộ lớp. Kiểm tra mạng và quyền Firebase ('+e.code+').':'Chưa thể mở đề. Hãy dùng lại đường dẫn quản trị hoặc chọn đúng bản Word cô đã gửi.';console.warn('Test đầu vào',e.code||e.name)}).finally(()=>{opening=null});
+ opening=ensure().catch(e=>{ready=false;initError=e.message==='duplicate'?'Có nhiều lớp cùng tên Test đầu vào. Cần phân biệt các lớp để tránh giao nhầm.':e.code?'Không thể đồng bộ lớp. Kiểm tra mạng và quyền Firebase ('+e.code+').':'Chưa thể mở đề. Hãy dùng lại đường dẫn quản trị hoặc chọn đúng bản Word cô đã gửi.';console.warn('Test đầu vào',e.code||e.name)}).finally(()=>{opening=null});
  return opening;
 }
 const checkBefore=checkRole;
@@ -74,12 +84,12 @@ checkRole=async function(u){
  if(staff()){
   const go=launch;launch=false;
   if(go)route('entrance');
-  else if(!getClass(CID)||!ready){await prepare();if(staff()&&current==='classes')classes()}
+  else if(entered()||!getClass(CID)||!ready){await prepare();if(staff()&&current==='classes')classes()}
  }else if(member())notify(true);
 };
 const beforeClasses=classes;
 classes=function(){
- beforeClasses();if(!staff())return;
+ beforeClasses();if(!staff())return;try{selectClass()}catch{return}
  const b=app.querySelector('[data-class-id="'+CID+'"]'),card=b?.closest('article');
  if(card){
   card.querySelector('.tag').textContent='Bài Test đầu vào';
@@ -88,19 +98,19 @@ classes=function(){
  }
 };
 const openClassBefore=openClass;
-openClass=async function(id){if(id===CID)return route('entrance');return openClassBefore(...arguments)};
+openClass=async function(id){if(staff()&&nmIntakeClass(getClass(id)))return route('entrance');return openClassBefore(...arguments)};
 const beforeAssignment=openAssigned;
 openAssigned=async function(cid,aid){
- if(cid!==CID)return beforeAssignment(...arguments);
+ if(staff()&&nmIntakeClass(getClass(cid)))return route('entrance');if(!member()||cid!==CID)return beforeAssignment(...arguments);
  if(staff())return route('entrance');
  if(aid!==AID||!member()){toast('Hãy đăng nhập bằng mã của lớp Test đầu vào.');return route('studentLogin')}
  return route('myAssignments');
 };
 async function manage(){
  if(!staff())return route('login');
- cloud.classId=CID;cloud.assignments=[];
+ cloud.assignments=[];
  app.innerHTML='<button class="back" data-page="classes">‹ Lớp học</button><div class="page-heading"><h1>Bài Test đầu vào</h1><p>Lớp Test đầu vào dành cho học sinh mới. Sau khi chấm, cô tự xếp lớp cho từng em.</p></div><div id="nm-entry-admin" role="status">Đang kiểm tra lớp…</div>';
- const root=el('#nm-entry-admin');await prepare();if(!root.isConnected||!staff())return;
+ const root=el('#nm-entry-admin');await prepare();if(!root.isConnected||!staff())return;cloud.classId=CID;
  root.innerHTML='<div class="nm-intake-folder"><div class="panel pending"><span class="as-folder-symbol"></span><div><strong>Bài test Tiểu học</strong><small>Chưa có đề</small></div></div><button class="panel" id="entryPreview"><span class="as-folder-symbol"></span><span><strong>Bài test THCS</strong><small>'+(ready?'Luôn mở · 40 câu · Xem đề':'Đang chờ kích hoạt')+'</small></span></button></div>';
  if(!ready){
   root.insertAdjacentHTML('beforeend','<div class="panel"><h2>Kích hoạt đề THCS</h2><p id="entryHint"></p><label class="field">Chọn bản Word gốc có thang điểm 40<input type="file" accept=".docx" id="entryFile"></label><p>Chỉ cần thực hiện một lần nếu chưa mở đường dẫn kích hoạt của cô.</p><button id="entryRetry" class="btn light">Thử lại</button></div>');
@@ -109,6 +119,7 @@ async function manage(){
   el('#entryFile').onchange=async e=>{const file=e.target.files[0];if(!file||!staff())return;const digest=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());sessionStorage.setItem(KEY,btoa(String.fromCharCode(...new Uint8Array(digest))).replace(/=/g,''));if(root.isConnected)manage()};
   return;
  }
+ const ok=document.createElement('p');ok.className='notice';ok.setAttribute('role','status');ok.textContent='Đã mở đề THCS cho toàn bộ học sinh lớp '+NAME+'. Các em dùng mã đã cấp để vào làm bài.';root.append(ok);
  root.insertAdjacentHTML('beforeend','<div class="nm-en-row"><button id="nmToMarks" class="btn light">Bài đã nộp và chấm điểm</button><button id="nmGetWord" class="btn light">Tải đề THCS (.docx)</button></div><div id="nmRoster"></div><div id="nmMarks" style="margin-top:18px;scroll-margin-top:120px"></div>');
  const marks=el('#nmMarks');
  el('#nmToMarks').onclick=()=>marks.scrollIntoView({block:'start'});
@@ -154,7 +165,7 @@ function same(r){
  return !!r&&run===r&&member()&&r.sid===enrollment.studentId&&r.uid===auth.currentUser.uid;
 }
 function showResult(r){
- notify(false);inboxPending=0;refreshInboxNav();
+ notify(false);inboxPending=0;updateNav();
  app.innerHTML='<section class="panel intro"><span class="tag">Bài Test đầu vào THCS</span><h1>Đã nộp bài cho giáo viên</h1><p id="nmReceipt"></p><p>Giáo viên sẽ kiểm tra và chấm bài theo thang 40 điểm. Em không thể làm lại bài này.</p><button class="btn light" data-page="account">Tài khoản</button></section>';
  el('#nmReceipt').textContent=studentDisplayName(enrollment.name)+' · '+(r.detail?.[0]?.exitReason&&r.detail[0].exitReason!=='manual'?'Tự nộp do rời màn hình hoặc gián đoạn.':'Đã hoàn thành lượt kiểm tra.');
 }
@@ -190,7 +201,7 @@ async function studentHome(){
    try{
     if(!await r.session.start())throw Error();
     if(!same(r)||!pane.isConnected||document.hidden){void r.session.finish('interrupted').catch(()=>{});return}
-    active={assigned:true,preview:false,cid:CID,id:AID,cat:'grammar',classCat:'grammar',title:TITLE,className:NAME,stations:[]};
+    active={assigned:true,preview:false,cid:CID,id:AID,cat:CAT,classCat:CAT,title:TITLE,className:NAME,stations:[]};
     integrity={running:true,cid:CID,aid:AID,sid};r.working=true;
     current='quiz';crumb.textContent=TITLE;
     draw(r);

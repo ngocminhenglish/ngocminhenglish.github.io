@@ -8,8 +8,8 @@
     const allowed = () => {
       const c = getClass(cid);
       return !!uid && uid === auth?.currentUser?.uid && uid === cloud.user?.uid &&
-        isAdmin() && cid === 'nmTestDauVao01' && aid === 'nmThcsCoBan40V1' && canManage(cid) &&
-        c?.name === 'Test đầu vào' && c.program === 'Grammar' && c.active && !c.archived;
+        isAdmin() && nmIntakeName(c?.name) && aid === 'nmThcsCoBan40V1' && canManage(cid) &&
+        !!catForProgram(c.program) && c.active && !c.archived;
     };
     if (!allowed()) { root.textContent = 'Chỉ quản trị viên được quản lý lớp Test đầu vào.'; return; }
     root.innerHTML = `
@@ -97,7 +97,7 @@
           tx.get(ref), tx.get(target), tx.get(attRef(cid, aid, s.id)), tx.get(resultRef(cid, aid, s.id))]);
         if (!unchanged(pupil,s) || !pupil.data().active || collision.exists() ||
           attempt.data()?.status === 'inProgress' || result.exists()) throw Error('changed');
-        tx.set(target, {classId:cid, studentId:s.id, name:s.name, className:'Test đầu vào', cat:'grammar', active:true});
+        tx.set(target, {classId:cid, studentId:s.id, name:s.name, className:getClass(cid).name, cat:catForProgram(getClass(cid).program), active:true});
         tx.update(ref, {accessId:hash});
       });
       if (visible()) { note.textContent = 'Đã cấp mã riêng gồm 9 chữ số.'; showCode(s,code); }

@@ -4,7 +4,7 @@
  window.nmEntranceResults=function(root,cid,aid){
   cleanup.get(root)?.();
   const uid=auth?.currentUser?.uid;
-  const allowed=()=>!!uid&&uid===auth.currentUser?.uid&&uid===cloud.user?.uid&&isAdmin()&&cid==='nmTestDauVao01'&&aid==='nmThcsCoBan40V1';
+  const allowed=()=>!!uid&&uid===auth.currentUser?.uid&&uid===cloud.user?.uid&&isAdmin()&&nmIntakeClass(getClass(cid))&&canManage(cid)&&aid==='nmThcsCoBan40V1';
   if(!allowed()){root.textContent='Chỉ quản trị viên được chấm bài đầu vào.';return}
   const el=(parent,tag,text='',cls='')=>{const x=document.createElement(tag);x.textContent=text;x.className=cls;parent.append(x);return x};
   function button(parent,title,action){const b=el(parent,'button',title,'btn light small');b.type='button';b.onclick=action;return b}

@@ -228,7 +228,7 @@ footer{background:transparent;color:#867365}a:focus-visible,button:focus-visible
 <nav class="primary-nav" aria-label="Điều hướng chính"><button type="button" id="studentInboxNav" class="task-inbox-nav" data-page="myAssignments" hidden>🔔 Bài được giao</button><button data-page="library" class="active"><span aria-hidden="true">▤</span> Phiếu bài tập</button><button data-page="history"><span aria-hidden="true">✓</span> Kết quả</button><button data-page="report"><span aria-hidden="true">▥</span> Báo cáo chi tiết</button></nav>
 <div class="header-login"><button type="button" class="role" id="role" aria-expanded="false" aria-controls="headerLoginMenu"><b>Đăng nhập</b></button><div class="header-login-menu" id="headerLoginMenu" role="group" aria-label="Chọn vai trò đăng nhập" hidden><button type="button" data-login-choice="student">Học sinh/Phụ huynh</button><button type="button" data-login-choice="teacher">Giáo viên</button><button type="button" data-login-choice="admin">Quản trị</button></div></div>
 <span id="crumb" hidden>Phiếu bài tập</span></header>
-<nav class="staff-nav" data-staff hidden aria-label="Quản lý giáo viên"><button data-page="classes">Lớp học</button><button data-page="dashboard">Kết quả lớp</button><button data-page="unitReport">Báo cáo Unit &amp; nhắc hạn</button><button data-page="studyManager">Quản lý học tập</button><button data-page="builder">＋ Tạo phiếu</button><button data-page="teachers" data-admin hidden>Quản lý giáo viên</button></nav>
+<nav class="staff-nav" data-staff hidden aria-label="Quản lý giáo viên"><button data-page="classes">Lớp học</button><button data-page="entrance" type="button" data-admin hidden>Bài Test đầu vào</button><button data-page="dashboard">Kết quả lớp</button><button data-page="unitReport">Báo cáo Unit &amp; nhắc hạn</button><button data-page="studyManager">Quản lý học tập</button><button data-page="builder">＋ Tạo phiếu</button><button data-page="teachers" data-admin hidden>Quản lý giáo viên</button></nav>
 <main id="app" tabindex="-1"><section class="panel" role="status"><h2>Đang tải thư viện bài tập…</h2><p>Nếu trang không tự mở, vui lòng tải lại.</p><noscript><p>Vui lòng bật JavaScript để sử dụng phiếu bài tập.</p></noscript></section></main><footer>© NgocMinh English · Hệ thống học tập trực tuyến</footer></div></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="phonics-pronunciation.js?v=1"></script>
@@ -975,7 +975,9 @@ const canManage=cid=>isStaff()&&cloud.classes.some(c=>c.id===cid);
 const getClass=cid=>cloud.classes.find(c=>c.id===cid);
 const assignmentRef=(cid,aid)=>api.doc(db,'classes',cid,'assignments',aid);
 const resultRef=(cid,aid,uid)=>api.doc(db,'classes',cid,'assignments',aid,'results',uid);
-const classOptions=(value='')=>cloud.classes.filter(c=>c.active&&c.id!=='nmTestDauVao01').map(c=>'<option value="'+esc(c.id)+'" '+(value===c.id?'selected':'')+'>'+esc(c.name)+'</option>').join('');
+function nmIntakeName(s){return /^(?:lop )?(?:bai )?test dau vao(?: thcs)?$/.test(String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').replace(/[^a-z0-9]+/g,' ').trim())}
+function nmIntakeClass(c){return !!c && (c.id==='nmTestDauVao01'||nmIntakeName(c.name))}
+const classOptions=(value='')=>cloud.classes.filter(c=>c.active&&!nmIntakeClass(c)).map(c=>'<option value="'+esc(c.id)+'" '+(value===c.id?'selected':'')+'>'+esc(c.name)+'</option>').join('');
 const classProgramOptions=()=>cats.map(c=>'<option value="'+esc(c.name)+'">'+esc(c.name)+'</option>').join('');
 function updateNav(){
   const staff=isStaff(), admin=isAdmin();
@@ -1059,7 +1061,7 @@ async function initCloud(){
         if(isFirst&&validId(params.get('class'))&&validId(params.get('assignment'))){
           if(isStaff()){route('join');await openAssigned(params.get('class'),params.get('assignment'),true);}
           else{route('join');await openAssigned(params.get('class'),params.get('assignment'));}
-        }else if(isFirst&&isStudent()&&['library','studentLogin'].includes(current))route('myAssignments');else if(current==='login')login();else if(current==='studentLogin')studentLogin();
+        }else if(isFirst&&validId(params.get('class'))&&!params.has('assignment')&&isStudent()&&params.get('class')!==enrollment.classId)route('studentLogin');else if(isFirst&&isStudent()&&['library','studentLogin'].includes(current))route('myAssignments');else if(current==='login')login();else if(current==='studentLogin')studentLogin();
         else if(!u&&staffPages.includes(current))route('library');
       }catch(e){showError(e);}
     });
@@ -1193,7 +1195,7 @@ function exportResults(rs){const cell=v=>'"'+String(v).replace(/"/g,'""')+'"';co
 async function cloudDashboard(){
   if(!isStaff())return route('login');
   app.innerHTML='<div class="page-heading"><h1>Tổng quan kết quả</h1><p>Kết quả đã nộp từ các lớp mà bạn được phép quản lý.</p></div><div class="panel"><label class="field">Lớp<select id="resultClass"><option value="">Chọn lớp…</option>'+cloud.classes.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join('')+'</select></label><div class="space"></div><div id="resultOut" class="muted">Chọn lớp để tải danh sách bài nộp.</div></div>';
-  const select=document.querySelector('#resultClass');select.onchange=async()=>{const cid=select.value,out=document.querySelector('#resultOut');if(cid==='nmTestDauVao01'&&window.nmEntranceResults){out.replaceChildren();const root=document.createElement('div');out.append(root);return window.nmEntranceResults(root,cid,'nmThcsCoBan40V1');}if(!cid){out.textContent='Chọn lớp để tải kết quả.';return;}out.textContent='Đang tải dữ liệu…';try{const assignments=await api.getDocs(api.collection(db,'classes',cid,'assignments'));const groups=await Promise.all(assignments.docs.map(a=>api.getDocs(api.collection(db,'classes',cid,'assignments',a.id,'results'))));const rs=groups.flatMap(g=>g.docs.map(d=>normalizeResult(d.data()))).sort((a,b)=>b.date.localeCompare(a.date));if(select.value!==cid)return;out.innerHTML='<div class="section-head"><h2>'+rs.length+' bài nộp · Điểm TB '+(rs.some(r=>!pendingReview(r))?(rs.filter(r=>!pendingReview(r)).reduce((s,r)=>s+Number(grade(r)),0)/rs.filter(r=>!pendingReview(r)).length).toFixed(1):'–')+'</h2><button class="btn light" id="exportClass">Tải CSV</button></div>'+classResultTable(rs);wireParentDraft(out,rs,cid);document.querySelector('#exportClass').onclick=()=>exportResults(rs)}catch(e){out.textContent='Không tải được dữ liệu.';showError(e)}};
+  const select=document.querySelector('#resultClass');select.onchange=async()=>{const cid=select.value,out=document.querySelector('#resultOut');if(nmIntakeClass(getClass(cid))&&window.nmEntranceResults){out.replaceChildren();const root=document.createElement('div');out.append(root);return window.nmEntranceResults(root,cid,'nmThcsCoBan40V1');}if(!cid){out.textContent='Chọn lớp để tải kết quả.';return;}out.textContent='Đang tải dữ liệu…';try{const assignments=await api.getDocs(api.collection(db,'classes',cid,'assignments'));const groups=await Promise.all(assignments.docs.map(a=>api.getDocs(api.collection(db,'classes',cid,'assignments',a.id,'results'))));const rs=groups.flatMap(g=>g.docs.map(d=>normalizeResult(d.data()))).sort((a,b)=>b.date.localeCompare(a.date));if(select.value!==cid)return;out.innerHTML='<div class="section-head"><h2>'+rs.length+' bài nộp · Điểm TB '+(rs.some(r=>!pendingReview(r))?(rs.filter(r=>!pendingReview(r)).reduce((s,r)=>s+Number(grade(r)),0)/rs.filter(r=>!pendingReview(r)).length).toFixed(1):'–')+'</h2><button class="btn light" id="exportClass">Tải CSV</button></div>'+classResultTable(rs);wireParentDraft(out,rs,cid);document.querySelector('#exportClass').onclick=()=>exportResults(rs)}catch(e){out.textContent='Không tải được dữ liệu.';showError(e)}};
 }
 
 /* NgocMinh English: authenticated students, scoped curriculum, assigned work and
@@ -1205,7 +1207,7 @@ const originalModeCount=modeCount;modeCount=function(c,m){if(/^grade[6-9]$/.test
 const libraryOriginal=library,categoryOriginal=category,routeOriginal=route,loginOriginal=login,accountOriginal=account,renderOriginal=render,navOriginal=updateNav,staffOriginal=refreshStaff,classDetailOriginal=classDetail,rosterOriginal=renderRoster,dashboardOriginal=cloudDashboard,quizOriginal=quiz,introOriginal=intro,submitOriginal=submit;
 const catForProgram=p=>cats.find(c=>c.name===p)?.id;
 const isStudent=()=>!!enrollment&&cloud.user?.isAnonymous;
-const canProgram=cat=>isStudent()&&enrollment.classId==="nmTestDauVao01"?false:isAdmin()||(isStaff()&&cloud.classes.some(c=>c.active&&catForProgram(c.program)===cat))||(isStudent()&&enrollment.cat===cat);
+const canProgram=cat=>isStudent()&&nmIntakeName(enrollment.className)?false:isAdmin()||(isStaff()&&cloud.classes.some(c=>c.active&&catForProgram(c.program)===cat))||(isStudent()&&enrollment.cat===cat);
 const isTaskMode=(cat,mode)=>(cat==='grade9'&&mode==='topicworksheet')||mode==='as1'||mode==='as2'||mode==='unit'||mode==='gs3'||mode==='gs4'||mode==='test'||(cat==='grade1'&&mode==='grammar');
 const isTask=w=>!!asBook(w)||(newPrimaryUnitFolders(w.cat)&&!!newPrimaryPart(w))||isTaskMode(w.cat,w.section||'unit')||(['grade2','grade3'].includes(w.cat)&&w.section==='sounds'&&!w.flash);
 const versionedProgram=cat=>cat==='grade6'||cat==='grade7'||cat==='grade8';
@@ -2357,7 +2359,7 @@ const classesOriginal=classes;classes=function(){
  if(!isAdmin()||PROTECTED_BUILD)return;
  const el=document.createElement('section');el.className='panel';el.innerHTML='<h2>Chuyển thư viện sang vùng bảo vệ</h2><p>Đồng bộ dữ liệu bài học từ thư viện cũ vào Firebase. Chỉ quản trị viên thực hiện một lần.</p><button class="btn yellow">Đồng bộ thư viện</button><p class="muted" role="status"></p>';app.prepend(el);const btn=el.querySelector('button'),status=el.querySelector('[role=status]');btn.onclick=async()=>{btn.disabled=true;try{await migratePrivateCurriculum(status);}catch(e){status.textContent='Lỗi đồng bộ: '+(e.code||e.message);btn.disabled=false;}};
 };
-setInterval(()=>{if(isStudent()&&!(enrollment.classId==='nmTestDauVao01'&&integrity?.running))verifyMember(true).catch(()=>{})},30000);
+setInterval(()=>{if(isStudent()&&!(nmIntakeName(enrollment.className)&&integrity?.running))verifyMember(true).catch(()=>{})},30000);
 
 /* Grade 6 version 2: protected, verified import plus teacher-review questions. */
 const isV2=w=>versionedProgram(w?.cat)&&Number(w.version)===2;
@@ -3338,7 +3340,7 @@ async function deleteClassStudent(cid,sid,onlyArchived=false){
 }
 async function activeRosterIndex(){
  if(!isAdmin())return [];
- return (await Promise.all(cloud.classes.filter(c=>c.active&&!c.archived&&c.id!=='nmTestDauVao01').map(async c=>{
+ return (await Promise.all(cloud.classes.filter(c=>c.active&&!c.archived&&!nmIntakeClass(c)).map(async c=>{
   const snap=await api.getDocsFromServer(rosterRef(c.id));
   return snap.docs.map(d=>({c,s:{id:d.id,...d.data()}})).filter(({s})=>s.active&&!s.archived&&hasSharedIdentity(s));
  }))).flat();
@@ -4850,11 +4852,11 @@ const oldRoute=route;route=function(page){
 
 </script>
 <script src="worksheet-audit.js?v=20261231-29b"></script>
-<script src="test-dau-vao/open.js?v=nm-entry-01"></script>
-<script src="test-dau-vao/paper.js?v=nm-entry-01"></script>
-<script src="test-dau-vao/session.js?v=nm-entry-01"></script>
-<script src="test-dau-vao/mark.js?v=nm-entry-01"></script>
-<script src="test-dau-vao/roster.js?v=nm-entry-01"></script>
-<script src="test-dau-vao/results.js?v=nm-entry-01"></script>
-<script src="test-dau-vao/main.js?v=nm-entry-01"></script>
+<script src="test-dau-vao/open.js?v=nm-entry-02"></script>
+<script src="test-dau-vao/paper.js?v=nm-entry-02"></script>
+<script src="test-dau-vao/session.js?v=nm-entry-02"></script>
+<script src="test-dau-vao/mark.js?v=nm-entry-02"></script>
+<script src="test-dau-vao/roster.js?v=nm-entry-02"></script>
+<script src="test-dau-vao/results.js?v=nm-entry-02"></script>
+<script src="test-dau-vao/main.js?v=nm-entry-02"></script>
 </body></html>
