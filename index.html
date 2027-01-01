@@ -1061,7 +1061,7 @@ async function initCloud(){
         if(isFirst&&validId(params.get('class'))&&validId(params.get('assignment'))){
           if(isStaff()){route('join');await openAssigned(params.get('class'),params.get('assignment'),true);}
           else{route('join');await openAssigned(params.get('class'),params.get('assignment'));}
-        }else if(isFirst&&validId(params.get('class'))&&!params.has('assignment')&&isStudent()&&params.get('class')!==enrollment.classId)route('studentLogin');else if(isFirst&&isStudent()&&['library','studentLogin'].includes(current))route('myAssignments');else if(current==='login')login();else if(current==='studentLogin')studentLogin();
+        }else if(isFirst&&validId(params.get('class'))&&!params.has('assignment')&&((isStudent()&&params.get('class')!==enrollment.classId)||(isStaff()&&nmIntakeClass(getClass(params.get('class'))))))route('studentLogin');else if(isFirst&&isStudent()&&['library','studentLogin'].includes(current))route('myAssignments');else if(current==='login')login();else if(current==='studentLogin')studentLogin();
         else if(!u&&staffPages.includes(current))route('library');
       }catch(e){showError(e);}
     });
@@ -2177,7 +2177,7 @@ async function flagIntegrity(reason){
  catch(e){i.saving=false;if(current==='locked')document.querySelector('#lockStatus').textContent='Chưa gửi được báo cáo vì mất kết nối; phiên làm bài vẫn không thể mở lại nếu chưa được giáo viên xử lý.';console.error(e);}
 }
 function examActive(){return current==='quiz'&&integrity?.running&&active?.assigned&&!active.preview;}
-function tabReportOnlyAssigned(w=active){return assignedStudentAccess(w)&&['grade6','grade7','grade8','grade9'].includes(w.classCat);}
+function tabReportOnlyAssigned(w=active){return !nmIntakeName(enrollment?.className)&&assignedStudentAccess(w)&&['grade6','grade7','grade8','grade9'].includes(w.classCat);}
 for(const event of ['copy','cut','paste','contextmenu','dragstart','drop','selectstart']){
  document.addEventListener(event,e=>{if(!examActive())return;e.preventDefault();if(['copy','cut','paste','drop'].includes(event))toast('Không được sao chép hoặc dán trong bài được giao.');},true);
 }
@@ -4852,11 +4852,11 @@ const oldRoute=route;route=function(page){
 
 </script>
 <script src="worksheet-audit.js?v=20261231-29b"></script>
-<script src="test-dau-vao/open.js?v=nm-entry-02"></script>
-<script src="test-dau-vao/paper.js?v=nm-entry-02"></script>
-<script src="test-dau-vao/session.js?v=nm-entry-02"></script>
-<script src="test-dau-vao/mark.js?v=nm-entry-02"></script>
-<script src="test-dau-vao/roster.js?v=nm-entry-02"></script>
-<script src="test-dau-vao/results.js?v=nm-entry-02"></script>
-<script src="test-dau-vao/main.js?v=nm-entry-02"></script>
+<script src="test-dau-vao/open.js?v=nm-entry-03"></script>
+<script src="test-dau-vao/paper.js?v=nm-entry-03"></script>
+<script src="test-dau-vao/session.js?v=nm-entry-03"></script>
+<script src="test-dau-vao/mark.js?v=nm-entry-03"></script>
+<script src="test-dau-vao/roster.js?v=nm-entry-03"></script>
+<script src="test-dau-vao/results.js?v=nm-entry-03"></script>
+<script src="test-dau-vao/main.js?v=nm-entry-03"></script>
 </body></html>

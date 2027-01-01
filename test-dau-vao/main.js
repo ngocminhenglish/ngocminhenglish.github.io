@@ -85,7 +85,7 @@ checkRole=async function(u){
   const go=launch;launch=false;
   if(go)route('entrance');
   else if(entered()||!getClass(CID)||!ready){await prepare();if(staff()&&current==='classes')classes()}
- }else if(member())notify(true);
+ }else if(member())notify(false);
 };
 const beforeClasses=classes;
 classes=function(){
@@ -170,16 +170,28 @@ function showResult(r){
  el('#nmReceipt').textContent=studentDisplayName(enrollment.name)+' · '+(r.detail?.[0]?.exitReason&&r.detail[0].exitReason!=='manual'?'Tự nộp do rời màn hình hoặc gián đoạn.':'Đã hoàn thành lượt kiểm tra.');
 }
 async function studentHome(){
- if(!member())return;
- const sid=enrollment.studentId,uid=auth.currentUser.uid;
- const validProfile=()=>member()&&enrollment.studentId===sid&&auth.currentUser.uid===uid;
+ if(!member()||run?.working)return;
+ stopStudentInbox();
+ const cid=CID,sid=enrollment.studentId,uid=auth.currentUser.uid;
+ const validProfile=()=>member()&&enrollment.classId===cid&&enrollment.studentId===sid&&auth.currentUser.uid===uid;
  app.innerHTML='<div class="panel" id="nm-student-test">Đang tải thông báo bài kiểm tra…</div>';
  const pane=el('#nm-student-test');
  try{
   if(!await verifyMember(true)||!validProfile()){if(pane.isConnected)route('studentLogin');return}
-  const [d,a,res]=await Promise.all([assignmentRef(CID,AID),attRef(CID,AID,sid),resultRef(CID,AID,sid)].map(x=>api.getDocFromServer(x)));
+  if(!pane.isConnected)return;
+  const query=api.query(api.collection(db,'classes',cid,'assignments'),api.where('active','==',true));
+  const [available,a,res]=await Promise.all([api.getDocsFromServer(query),api.getDocFromServer(attRef(cid,AID,sid)),api.getDocFromServer(resultRef(cid,AID,sid))]);
   if(!pane.isConnected||!validProfile())return;
   if(res.exists())return showResult(res.data());
+  const d=available.docs.find(doc=>doc.id===AID);
+  if(!d){
+   notify(false);inboxPending=0;updateNav();
+   pane.innerHTML='<span class="tag">Lớp Test đầu vào</span><h1>Đang chờ cô mở bài test THCS</h1><p>Em đã vào đúng lớp. Đề sẽ hiện tại đây khi cô mở bài. Em không cần nhập lại mã.</p><button class="btn light" data-page="myAssignments">Kiểm tra lại</button> <button class="btn light" data-page="studentLogin">Chọn hồ sơ khác</button>';
+   inboxUnsub=api.onSnapshot(query,snap=>{
+    if(pane.isConnected&&validProfile()&&!snap.metadata.fromCache&&snap.docs.some(doc=>doc.id===AID))void studentHome();
+   },()=>{if(pane.isConnected)pane.innerHTML='Chưa kết nối được với lớp. <button class="btn light" data-page="myAssignments">Thử lại</button>'});
+   return;
+  }
   if(!d.data()?.active||!valid(d.data()))throw Error();
   const paper=nmBuildPaper(JSON.parse(d.data().payload));
   const info={uid,sid,cid:CID,aid:AID,name:enrollment.name,className:NAME,title:TITLE,db,api,paper,storage:localStorage};

@@ -72,9 +72,9 @@
       host.querySelector('h3').textContent = 'Danh sách lớp ('+rows.length+')';
       list.innerHTML = rows.map((s, i) => {
         const r = rr.get(s.id), a = aa.get(s.id);
-        const state = r ? 'Đã nộp · '+r.score+'/40' :
+        const state = r ? 'Đã nộp · Máy chấm '+r.score+'/40' :
           ({locked:'Đã khóa',inProgress:'Đang làm bài',submitted:'Đã nộp',ready:'Đã mở lại'})[a?.status]
-          || (!s.active ? 'Tạm dừng' : s.accessId ? 'Đã giao · Chưa làm' : 'Chưa cấp mã');
+          || (!s.active ? 'Tạm dừng' : (s.accessId||s.accountId) ? 'Đã giao · Chưa làm' : 'Chưa cấp mã');
         const canIssue = s.active && !s.accountId && a?.status !== 'inProgress' && !r;
         return '<div class="nm-tr-row"><div class="nm-tr-name"><strong>'+esc(s.name)+'</strong><br><span class="muted mini">'+esc(s.zalo)+'</span></div><span class="nm-tr-state">'+esc(state)+'</span><div class="nm-tr-actions">'+
           (canIssue ? '<button type="button" class="btn light small" data-code="'+i+'">'+(s.accessId?'Cấp lại mã':'Cấp mã')+'</button>' : '')+
@@ -144,12 +144,17 @@
       if (!b || busy || !visible()) return;
       const remove = b.hasAttribute('data-remove'), s = rows[Number(remove ? b.dataset.remove : b.dataset.code)];
       if (!s || !validId(s.id)) return;
-      if (s.accountId) { note.textContent = 'Hồ sơ đã liên kết với tài khoản khác. Hãy kiểm tra quyền trước khi gỡ.'; return; }
+      if (s.accountId && !remove) { note.textContent = 'Hồ sơ đã liên kết với tài khoản khác. Hãy kiểm tra quyền trước khi gỡ.'; return; }
       if (remove && !confirm('Gỡ '+s.name+' khỏi lớp Test đầu vào? Em sẽ mất quyền làm bài. Kết quả đã nộp và các lớp khác vẫn được giữ.')) return;
       if (!remove && s.accessId && !confirm('Cấp lại mã Test đầu vào cho '+s.name+'? Mã và phiên đăng nhập cũ của lớp này sẽ hết hiệu lực.')) return;
       void run(async () => {
         resetInvite();
         if (!remove) return issue(s);
+        if(s.accountId){
+          await deleteClassStudent(cid,s.id);
+          if(visible())note.textContent='Đã gỡ học sinh khỏi lớp Test đầu vào. Các lớp khác và kết quả vẫn được giữ.';
+          return;
+        }
         const ref = studentRef(cid,s.id);
         await api.runTransaction(db, async tx => {
           if (!unchanged(await tx.get(ref),s)) throw Error('changed');
