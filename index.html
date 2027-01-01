@@ -1195,7 +1195,7 @@ function exportResults(rs){const cell=v=>'"'+String(v).replace(/"/g,'""')+'"';co
 async function cloudDashboard(){
   if(!isStaff())return route('login');
   app.innerHTML='<div class="page-heading"><h1>Tổng quan kết quả</h1><p>Kết quả đã nộp từ các lớp mà bạn được phép quản lý.</p></div><div class="panel"><label class="field">Lớp<select id="resultClass"><option value="">Chọn lớp…</option>'+cloud.classes.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join('')+'</select></label><div class="space"></div><div id="resultOut" class="muted">Chọn lớp để tải danh sách bài nộp.</div></div>';
-  const select=document.querySelector('#resultClass');select.onchange=async()=>{const cid=select.value,out=document.querySelector('#resultOut');if(nmIntakeClass(getClass(cid))&&window.nmEntranceResults){out.replaceChildren();const root=document.createElement('div');out.append(root);return window.nmEntranceResults(root,cid,'nmThcsCoBan40V1');}if(!cid){out.textContent='Chọn lớp để tải kết quả.';return;}out.textContent='Đang tải dữ liệu…';try{const assignments=await api.getDocs(api.collection(db,'classes',cid,'assignments'));const groups=await Promise.all(assignments.docs.map(a=>api.getDocs(api.collection(db,'classes',cid,'assignments',a.id,'results'))));const rs=groups.flatMap(g=>g.docs.map(d=>normalizeResult(d.data()))).sort((a,b)=>b.date.localeCompare(a.date));if(select.value!==cid)return;out.innerHTML='<div class="section-head"><h2>'+rs.length+' bài nộp · Điểm TB '+(rs.some(r=>!pendingReview(r))?(rs.filter(r=>!pendingReview(r)).reduce((s,r)=>s+Number(grade(r)),0)/rs.filter(r=>!pendingReview(r)).length).toFixed(1):'–')+'</h2><button class="btn light" id="exportClass">Tải CSV</button></div>'+classResultTable(rs);wireParentDraft(out,rs,cid);document.querySelector('#exportClass').onclick=()=>exportResults(rs)}catch(e){out.textContent='Không tải được dữ liệu.';showError(e)}};
+  const select=document.querySelector('#resultClass');select.onchange=async()=>{const cid=select.value,out=document.querySelector('#resultOut');if(nmIntakeClass(getClass(cid))&&window.nmEntranceResults){out.replaceChildren();const root=document.createElement('div');out.append(root);window.nmEntranceResults(root,cid,'nmThcsCoBan40V1');const prim=document.createElement('div');prim.style.marginTop='16px';out.append(prim);return window.nmEntranceResults(prim,cid,'nmTieuHoc20V1');}if(!cid){out.textContent='Chọn lớp để tải kết quả.';return;}out.textContent='Đang tải dữ liệu…';try{const assignments=await api.getDocs(api.collection(db,'classes',cid,'assignments'));const groups=await Promise.all(assignments.docs.map(a=>api.getDocs(api.collection(db,'classes',cid,'assignments',a.id,'results'))));const rs=groups.flatMap(g=>g.docs.map(d=>normalizeResult(d.data()))).sort((a,b)=>b.date.localeCompare(a.date));if(select.value!==cid)return;out.innerHTML='<div class="section-head"><h2>'+rs.length+' bài nộp · Điểm TB '+(rs.some(r=>!pendingReview(r))?(rs.filter(r=>!pendingReview(r)).reduce((s,r)=>s+Number(grade(r)),0)/rs.filter(r=>!pendingReview(r)).length).toFixed(1):'–')+'</h2><button class="btn light" id="exportClass">Tải CSV</button></div>'+classResultTable(rs);wireParentDraft(out,rs,cid);document.querySelector('#exportClass').onclick=()=>exportResults(rs)}catch(e){out.textContent='Không tải được dữ liệu.';showError(e)}};
 }
 
 /* NgocMinh English: authenticated students, scoped curriculum, assigned work and
@@ -3588,9 +3588,9 @@ renderRoster=async function(cid,editing=null){
  }
 };
 
-const nmLaunchEntry=/^#test-dau-vao(?:=[A-Za-z0-9_-]{43})?$/.test(location.hash);
+const nmLaunchEntry=params.get('entry')==='tieu-hoc'||/^#test-dau-vao(?:=[A-Za-z0-9_-]{43})?$/.test(location.hash);
 if(nmLaunchEntry){
- try{if(location.hash.includes('='))sessionStorage.setItem('nm-intake-import',location.hash.split('=')[1]);}catch{}
+ try{if(/^#test-dau-vao=[A-Za-z0-9_-]{43}$/.test(location.hash))sessionStorage.setItem(params.get('entry')==='tieu-hoc'?'nm-primary-import':'nm-intake-import',location.hash.split('=')[1]);}catch{}
  safeReplaceUrl(location.pathname+location.search+'#teacher-login');
 }
 try {
@@ -4646,7 +4646,7 @@ function bnInstall(cfg){
  function paint(i){
   box.replaceChildren();if(!i){box.append(para('Vui lòng đăng nhập.'));return}
   const entry=window.nmEntryPending?.(i);
-  if(entry){const a=item('Bài Test đầu vào THCS','40 câu · Chưa nộp','Em đã được giao bài kiểm tra Tiếng Anh cơ bản.');const b=document.createElement('button');b.textContent='Mở bài';b.onclick=()=>{d.close();route('myAssignments')};a.append(b);box.append(a)}
+  if(entry){const a=item(entry.title,entry.total+' câu · Chưa nộp','Em đã được giao bài kiểm tra Tiếng Anh cơ bản.');const b=document.createElement('button');b.textContent='Mở bài';b.onclick=()=>{d.close();route('myAssignments')};a.append(b);box.append(a)}
   if(loading&&!rows.length){box.append(para('Đang kiểm tra thông báo…'));return}
   if(err){box.append(para(err,'bn-sub'))}
   if(i.type==='staff'){
@@ -4852,11 +4852,11 @@ const oldRoute=route;route=function(page){
 
 </script>
 <script src="worksheet-audit.js?v=20261231-29b"></script>
-<script src="test-dau-vao/open.js?v=nm-entry-03"></script>
-<script src="test-dau-vao/paper.js?v=nm-entry-03"></script>
-<script src="test-dau-vao/session.js?v=nm-entry-03"></script>
-<script src="test-dau-vao/mark.js?v=nm-entry-03"></script>
-<script src="test-dau-vao/roster.js?v=nm-entry-03"></script>
-<script src="test-dau-vao/results.js?v=nm-entry-03"></script>
-<script src="test-dau-vao/main.js?v=nm-entry-03"></script>
+<script src="test-dau-vao/open.js?v=nm-intake-04"></script>
+<script src="test-dau-vao/paper.js?v=nm-intake-04"></script>
+<script src="test-dau-vao/session.js?v=nm-intake-04"></script>
+<script src="test-dau-vao/mark.js?v=nm-intake-04"></script>
+<script src="test-dau-vao/roster.js?v=nm-intake-04"></script>
+<script src="test-dau-vao/results.js?v=nm-intake-04"></script>
+<script src="test-dau-vao/main.js?v=nm-intake-04"></script>
 </body></html>

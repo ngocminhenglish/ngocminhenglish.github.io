@@ -1,13 +1,16 @@
-// Bài Test đầu vào • THCS • Ngọc Minh
+// Bài Test đầu vào • Tiểu học và THCS • Ngọc Minh
 window.nmBuildPaper=function(data){
  'use strict';
  const {questions,story,checks}=data;
+ const count=questions.length,primary=count===20;
+ const prefix=primary?'nm-primary-1|':'nm-thcs-1|';
+ const twoBlanks=n=>!primary&&n===9;
  const text=v=>typeof v==='string'?v.slice(0,240):'';
  const norm=v=>text(v).trim().toLowerCase().replace(/[‘’ʼ`]/g,"'").replace(/\s+/g,' ').replace(/[.?!]$/,'').trim();
  const split=(s,sep)=>{const a=text(s).split(sep);return [a.length>1?a.shift().trim():'',a.join(sep).trim()]};
- const repair=n=>n<=4||(n>=21&&n<=28);
+ const repair=n=>n<=4||(!primary&&n>=21&&n<=28);
  const complete=(n,v)=>{
-  if(repair(n)||n===9)return split(v,n===9?'|':'→').every(Boolean);
+  if(repair(n)||twoBlanks(n))return split(v,twoBlanks(n)?'|':'→').every(Boolean);
   if(questions[n-1][2].length)return /^[A-D]$/i.test(norm(v));
   return !!norm(v);
  };
@@ -17,14 +20,14 @@ window.nmBuildPaper=function(data){
    const raw=text(answers?.[i]).trim();
    let answer=raw, candidate=norm(raw), correct=false;
    if(options.length&&/^[A-D]$/i.test(raw))answer=raw.toUpperCase()+'. '+options[raw.toUpperCase().charCodeAt(0)-65];
-   if(number===9)answer=split(raw,'|').map(x=>x||'___').join(' … ');
+   if(twoBlanks(number))answer=split(raw,'|').map(x=>x||'___').join(' … ');
    if(repair(number)&&raw)answer=split(raw,'→').map(x=>x||'___').join(' → ');
    if(complete(number,raw)){
-    if(repair(number)||number===9){
-     const sep=number===9?'|':'→';
+    if(repair(number)||twoBlanks(number)){
+     const sep=twoBlanks(number)?'|':'→';
      candidate=split(raw,sep).map(norm).join(' '+sep+' ');
     }
-    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('nm-thcs-1|'+number+'|'+candidate));
+    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(prefix+number+'|'+candidate));
     correct=checks[i].includes(btoa(String.fromCharCode(...new Uint8Array(digest))));
    }
    return {number,question,answer:raw?answer:'',correct};
@@ -127,22 +130,23 @@ window.nmBuildPaper=function(data){
     });
     return;
    }
-   const pieces=question.split('____'),fields=n===9?split(raw,'|'):[raw];
+   const pieces=question.split('____'),fields=twoBlanks(n)?split(raw,'|'):[raw];
    pieces.forEach((piece,k)=>{
     body.append(piece);
     if(k<fields.length)field(body,n,fields[k],v=>{
      fields[k]=v;save(fields.some(x=>x.trim())?fields.join(' | '):'');
-    },n===9?', chỗ trống '+(k+1):'');
+    },twoBlanks(n)?', chỗ trống '+(k+1):'');
    });
   }
   const fix='Chạm vào từng từ sai để gạch chân, rồi viết dạng đúng vào ô bên dưới. Chạm lại để bỏ chọn.';
   const choice='Chọn một đáp án A, B, C hoặc D cho mỗi câu.';
   let section=start('I. Tìm và sửa lỗi sai',fix);
   for(let n=1;n<=4;n++)row(section,n);
-  section=start('II. Chia động từ trong ngoặc','Điền dạng đúng của động từ. Câu 9 có hai chỗ trống.');
+  section=start('II. Chia động từ trong ngoặc','Điền dạng đúng của động từ.'+(primary?'':' Câu 9 có hai chỗ trống.'));
   for(let n=5;n<=12;n++)row(section,n);
   section=start('III. Chọn đáp án đúng',choice);
   for(let n=13;n<=20;n++)row(section,n);
+  if(primary){container.replaceChildren(root);return}
   section=start('IV. Tìm và sửa lỗi sai',fix);
   for(let n=21;n<=28;n++)row(section,n);
   section=start('V. Chia động từ theo ngữ cảnh','Đọc đoạn văn và điền dạng đúng của các động từ trong ngoặc.');
@@ -158,5 +162,5 @@ window.nmBuildPaper=function(data){
   for(let n=37;n<=40;n++)row(section,n);
   container.replaceChildren(root);
  }
- return Object.freeze({render,grade,missing,filled:a=>40-missing(a).length,count:40});
+ return Object.freeze({render,grade,missing,filled:a=>count-missing(a).length,count});
 };

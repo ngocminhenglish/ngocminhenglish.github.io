@@ -29,13 +29,14 @@
   const panel=document.createElement('div');panel.className='nm-mark';root.replaceChildren(panel);
   if(!document.getElementById('nm-mark-css'))add(document.head,'style','',css).id='nm-mark-css';
   const rows=result?.items||result?.detail;
-  if(!Array.isArray(rows)||rows.length!==40||rows.some(r=>typeof r?.correct!=='boolean')){
-   add(panel,'p','','Chưa có đủ dữ liệu 40 câu để chấm. Vui lòng tải lại bài làm.');return;
+  const size=result?.total===20?20:40;
+  if(!Array.isArray(rows)||rows.length!==size||rows.some(r=>typeof r?.correct!=='boolean')){
+   add(panel,'p','','Chưa có đủ dữ liệu '+size+' câu để chấm. Vui lòng tải lại bài làm.');return;
   }
-  const prev=result.mark||{},auto=rows.map(x=>x.correct),marks=auto.map((v,i)=>typeof prev.correct?.[i]==='boolean'?prev.correct[i]:v);
+  const prev=result.mark?.correct?.length===size?result.mark:{},auto=rows.map(x=>x.correct),marks=auto.map((v,i)=>typeof prev.correct?.[i]==='boolean'?prev.correct[i]:v);
   const total=()=>marks.filter(Boolean).length;
   const banner=add(panel,'div','nmm-head');
-  add(banner,'span','','Điểm tự động '+auto.filter(Boolean).length+'/40');
+  add(banner,'span','','Điểm tự động '+auto.filter(Boolean).length+'/'+size);
   const current=add(banner,'strong');current.setAttribute('aria-live','polite');
   const buttons=[];let saving=false;
   function button(parent,cls,label,click){
@@ -79,7 +80,7 @@
   });
   const status=add(bar,'span','nmm-ref',Array.isArray(prev.correct)?'Đã chấm':'');status.setAttribute('role','status');
   function dirty(){status.textContent='Có thay đổi chưa lưu.'}
-  function refresh(){current.textContent=score.textContent='Điểm giáo viên '+total()+'/40'}
+  function refresh(){current.textContent=score.textContent='Điểm giáo viên '+total()+'/'+size}
   refresh();
  };
 })();
