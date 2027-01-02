@@ -1,60 +1,7 @@
-    function twGoogle() {
-      return request.auth != null && request.auth.token.firebase.sign_in_provider == 'google.com' &&
-        request.auth.token.email_verified == true;
-    }
-    function twClass(cid) {
-      return /databases/$(database)/documents/classes/$(cid);
-    }
-    function twClassOpen(cid) {
-      return exists(twClass(cid)) && get(twClass(cid)).data.active == true &&
-        get(twClass(cid)).data.get('archived',false) == false;
-    }
-    function twManage(cid) {
-      return twGoogle() && (
-        request.auth.token.email in ['ngocminhhp@gmail.com','thuyhpvn@gmail.com','linhannienguyen@gmail.com'] ||
-        (exists(/databases/$(database)/documents/teachers/$(request.auth.token.email)) &&
-         get(/databases/$(database)/documents/teachers/$(request.auth.token.email)).data.active == true &&
-         exists(twClass(cid)) && request.auth.token.email in get(twClass(cid)).data.teacherEmails)
-      );
-    }
-    function twAnon() {
-      return request.auth != null && request.auth.token.firebase.sign_in_provider == 'anonymous';
-    }
-    function twRoster(cid,sid) {
-      return /databases/$(database)/documents/classes/$(cid)/students/$(sid);
-    }
-    function twRosterOpen(cid,sid) {
-      return exists(twRoster(cid,sid)) && get(twRoster(cid,sid)).data.active == true &&
-        get(twRoster(cid,sid)).data.get('archived',false) == false;
-    }
-    function twSession() {
-      return /databases/$(database)/documents/studentSessions/$(request.auth.uid);
-    }
-    function twInvite(code) {
-      return /databases/$(database)/documents/studentInvites/$(code);
-    }
-    function twLegacy(cid,sid,code) {
-      let inv = get(twInvite(code)).data;
-      let id = inv.studentId;
-      return inv.classId == cid && (sid == null || sid == id) && twRosterOpen(cid,id) &&
-        get(twRoster(cid,id)).data.accessId == code;
-    }
-    function twShared(cid,sid,accountId) {
-      let p = /databases/$(database)/documents/studentAccounts/$(accountId);
-      let a = get(p).data;
-      let id = a.members[cid].studentId;
-      return a.active == true && cid in a.members && (sid == null || sid == id) &&
-        twRosterOpen(cid,id) && get(twRoster(cid,id)).data.accountId == accountId;
-    }
-    function twInviteMember(cid,sid,code) {
-      let p = twInvite(code);
-      let i = get(p).data;
-      return exists(p) && i.active == true && i.claimedUid == request.auth.uid &&
-        (i.get('accountId','') == '' ? twLegacy(cid,sid,code) : twShared(cid,sid,i.accountId));
-    }
+    function twManage(cid) { return manages(cid); }
     function twMember(cid,sid) {
-      return twAnon() && twClassOpen(cid) && exists(twSession()) &&
-        twInviteMember(cid,sid,get(twSession()).data.codeId);
+      return guest() && sessionClass() == cid &&
+        (sid == null ? member(cid) : memberSelf(cid,sid));
     }
     // Teacher-created worksheet V1. Append inside match /databases/{database}/documents.
     // Existing rules, classes, assignments, submissions and results must remain unchanged.
