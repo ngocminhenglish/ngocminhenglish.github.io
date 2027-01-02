@@ -30,6 +30,7 @@
  globalThis.TeacherWorksV1.install({
   root:'classes',services:()=>({F:api,db}),identity,staff,classes:groups,mount,
   selected:()=>cloud.classId,
+  folders:()=>current==='library'?[...app.querySelectorAll('.class-section .subject-grid')].map(host=>{const cat=host.querySelector('[data-course-mode]')?.dataset.courseMode?.split('|')[0];return {host,program:cats.find(c=>c.id===cat)?.name}}).filter(x=>x.program):current==='category'?[{host:app,program:cats.find(c=>c.id===courseId)?.name}]:[],
   roster:async cid=>(await api.getDocsFromServer(api.collection(db,'classes',cid,'students'))).docs.map(d=>({id:d.id,name:d.data().name,removed:!!d.data().archived})),
   student:()=>{const p=profile();return p?{cid:p.classId,sid:p.studentId,name:p.name,className:p.className}:null},
   examRunning:()=>!!integrity?.running||current==='quiz'
