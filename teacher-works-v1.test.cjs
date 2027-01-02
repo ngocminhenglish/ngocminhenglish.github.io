@@ -11,3 +11,12 @@ assert.throws(()=>T.validate({...w,questions:[{type:'mc',text:'Q',options:['A','
 assert.throws(()=>T.validate({...w,questions:[{type:'fill',text:'Q',key:'',options:[]}]}));
 assert.throws(()=>T.validate({...w,questions:[]}));
 console.log('PASS: answer alternatives, MC, true/false, fill, manual, separated keys, key import, incomplete/invalid data');
+for(const keyText of ["1. A 2. F 3. hello","1. A; 2. F; 3. hello","Câu 1: A\nCâu 2: Sai\nCâu 3: hello"]){
+ assert.deepEqual(T.applyNumberedKey({...w,keyText}),[[0,"A"],[1,"False"],[2,"hello"]]);
+}
+assert.deepEqual(T.applyNumberedKey({...w,keyText:"1. A; 1. B"}),[]);
+assert.equal(T.parseSubmission('{}',w.questions),null);
+assert.equal(T.parseSubmission('[1,2,3,4]',w.questions),null);
+assert.equal(T.parseSubmission('["C","False","hi","essay"]',w.questions),null);
+assert.deepEqual(T.parseSubmission('["A","False","hi","essay"]',w.questions),['A','False','hi','essay']);
+console.log("PASS: keys on one line, separators, duplicate keys, invalid submission, result structure");
