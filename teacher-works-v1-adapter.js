@@ -1,11 +1,37 @@
 (function(){
+ if(!globalThis.TeacherWorksV1)return;
+ const groups=()=>(cloud.classes||[]).filter(c=>!nmIntakeClass(c));
+ const staff=()=>!!auth?.currentUser?.uid&&isStaff();
+ const profile=()=>{if(!auth?.currentUser?.uid||staff())return null;return isStudent()&&!nmIntakeName(enrollment.className)?enrollment:null};
+ const identity=()=>{
+  if(staff())return 'staff:'+auth.currentUser.uid;
+  const p=profile();
+  return p?.classId&&p?.studentId?'student:'+auth.currentUser.uid+':'+p.classId+':'+p.studentId:'';
+ };
+ let checked=null;
+ function mount(){
+  const uid=identity();
+  if(!uid||!api||!db){checked=null;return null}
+  const teacher=staff();
+  if(teacher?!['library','category','builder','classes','classDetail','dashboard'].includes(current):current!=='myAssignments')return null;
+  let cid=profile()?.classId;
+  if(teacher){
+   const live=groups().filter(c=>c.active&&!c.archived);
+   cid=(live.find(c=>c.id===cloud.classId)||live[0])?.id;
+  }
+  if(!cid)return null;
+  if(!checked||checked.uid!==uid||checked.cid!==cid||Date.now()>=checked.retryAt){
+   const slot=checked={uid,cid,allowed:false,retryAt:Infinity};
+   const q=api.query(api.collection(db,'classes',cid,'teacherAssignmentsV1'),api.where('active','==',true),api.limit(1));
+   api.getDocsFromServer(q).then(()=>{slot.allowed=true}).catch(()=>{slot.retryAt=Date.now()+60000});
+  }
+  return checked.allowed?app:null;
+ }
  globalThis.TeacherWorksV1.install({
- root:'classes',services:()=>({F:api,db}),
- identity:()=>isStaff()&&auth?.currentUser?.uid?'staff:'+auth.currentUser.uid:isStudent()?'student:'+auth.currentUser.uid+':'+enrollment.classId+':'+enrollment.studentId:'',
- staff:()=>isStaff(),classes:()=>cloud.classes.filter(c=>!nmIntakeClass(c)),selected:()=>cloud.classId,
- roster:async cid=>(await api.getDocsFromServer(api.collection(db,'classes',cid,'students'))).docs.map(d=>({id:d.id,name:d.data().name})),
- student:()=>isStudent()&&!nmIntakeName(enrollment.className)?{cid:enrollment.classId,sid:enrollment.studentId,name:enrollment.name,className:enrollment.className}:null,
- examRunning:()=>!!integrity?.running||current==='quiz',
- mount:()=>isStaff()&&['library','category','builder','classes','classDetail','dashboard'].includes(current)?app:isStudent()&&current==='myAssignments'?app:null
+  root:'classes',services:()=>({F:api,db}),identity,staff,classes:groups,mount,
+  selected:()=>cloud.classId,
+  roster:async cid=>(await api.getDocsFromServer(api.collection(db,'classes',cid,'students'))).docs.map(d=>({id:d.id,name:d.data().name,removed:!!d.data().archived})),
+  student:()=>{const p=profile();return p?{cid:p.classId,sid:p.studentId,name:p.name,className:p.className}:null},
+  examRunning:()=>!!integrity?.running||current==='quiz'
  });
 })();
