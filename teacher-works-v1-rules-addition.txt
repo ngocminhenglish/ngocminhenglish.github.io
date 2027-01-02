@@ -1,0 +1,127 @@
+    function twGoogle() {
+      return request.auth != null && request.auth.token.firebase.sign_in_provider == 'google.com' &&
+        request.auth.token.email_verified == true;
+    }
+    function twClass(cid) {
+      return /databases/$(database)/documents/classes/$(cid);
+    }
+    function twClassOpen(cid) {
+      return exists(twClass(cid)) && get(twClass(cid)).data.active == true &&
+        get(twClass(cid)).data.get('archived',false) == false;
+    }
+    function twManage(cid) {
+      return twGoogle() && (
+        request.auth.token.email in ['ngocminhhp@gmail.com','thuyhpvn@gmail.com','linhannienguyen@gmail.com'] ||
+        (exists(/databases/$(database)/documents/teachers/$(request.auth.token.email)) &&
+         get(/databases/$(database)/documents/teachers/$(request.auth.token.email)).data.active == true &&
+         exists(twClass(cid)) && request.auth.token.email in get(twClass(cid)).data.teacherEmails)
+      );
+    }
+    function twAnon() {
+      return request.auth != null && request.auth.token.firebase.sign_in_provider == 'anonymous';
+    }
+    function twRoster(cid,sid) {
+      return /databases/$(database)/documents/classes/$(cid)/students/$(sid);
+    }
+    function twRosterOpen(cid,sid) {
+      return exists(twRoster(cid,sid)) && get(twRoster(cid,sid)).data.active == true &&
+        get(twRoster(cid,sid)).data.get('archived',false) == false;
+    }
+    function twSession() {
+      return /databases/$(database)/documents/studentSessions/$(request.auth.uid);
+    }
+    function twInvite(code) {
+      return /databases/$(database)/documents/studentInvites/$(code);
+    }
+    function twLegacy(cid,sid,code) {
+      let inv = get(twInvite(code)).data;
+      let id = inv.studentId;
+      return inv.classId == cid && (sid == null || sid == id) && twRosterOpen(cid,id) &&
+        get(twRoster(cid,id)).data.accessId == code;
+    }
+    function twShared(cid,sid,accountId) {
+      let p = /databases/$(database)/documents/studentAccounts/$(accountId);
+      let a = get(p).data;
+      let id = a.members[cid].studentId;
+      return a.active == true && cid in a.members && (sid == null || sid == id) &&
+        twRosterOpen(cid,id) && get(twRoster(cid,id)).data.accountId == accountId;
+    }
+    function twInviteMember(cid,sid,code) {
+      let p = twInvite(code);
+      let i = get(p).data;
+      return exists(p) && i.active == true && i.claimedUid == request.auth.uid &&
+        (i.get('accountId','') == '' ? twLegacy(cid,sid,code) : twShared(cid,sid,i.accountId));
+    }
+    function twMember(cid,sid) {
+      return twAnon() && twClassOpen(cid) && exists(twSession()) &&
+        twInviteMember(cid,sid,get(twSession()).data.codeId);
+    }
+    // Teacher-created worksheet V1. Append inside match /databases/{database}/documents.
+    // Existing rules, classes, assignments, submissions and results must remain unchanged.
+    match /classes/{cid}/teacherWorksheetsV1/{wid} {
+      allow read: if twManage(cid);
+      allow create, update: if twManage(cid);
+      allow delete: if false;
+    }
+    match /classes/{cid}/teacherAnswerKeysV1/{aid} {
+      allow read, create: if twManage(cid);
+      allow update, delete: if false;
+    }
+    match /classes/{cid}/teacherAssignmentsV1/{aid} {
+      function twAssignment() {
+        return /databases/$(database)/documents/classes/$(cid)/teacherAssignmentsV1/$(aid);
+      }
+      function twAttempt(sid) {
+        return /databases/$(database)/documents/classes/$(cid)/teacherAssignmentsV1/$(aid)/attempts/$(sid);
+      }
+      function twOpen() {
+        return exists(twAssignment()) && get(twAssignment()).data.active == true &&
+          get(twAssignment()).data.dueAt > request.time;
+      }
+      function twShape() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['status','token','updatedAt','answer']) &&
+          d.keys().hasAll(['status','token','updatedAt','answer']) &&
+          d.token is string && d.token.matches('^[a-f0-9]{32}$') &&
+          d.answer is string && d.answer.size() <= 120000 &&
+          d.updatedAt == request.time;
+      }
+      allow read: if twManage(cid);
+      allow get, list: if resource.data.active == true && twMember(cid,null);
+      allow create: if twManage(cid) && request.resource.data.keys().hasOnly(
+        ['title','unit','prompt','questions','sourceId','sourceClass','active','dueAt','createdAt']) &&
+        request.resource.data.questions is list && request.resource.data.questions.size() > 0 &&
+        request.resource.data.questions.size() <= 120 && request.resource.data.active == true &&
+        request.resource.data.dueAt > request.time && request.resource.data.createdAt == request.time;
+      allow update: if twManage(cid) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active']) &&
+        request.resource.data.active == false;
+      allow delete: if false;
+      match /attempts/{sid} {
+        allow read: if twManage(cid);
+        allow get: if twMember(cid,sid);
+        allow create: if twMember(cid,sid) && twOpen() && twShape() &&
+          request.resource.data.status == 'running' && request.resource.data.answer == '';
+        allow update: if twMember(cid,sid) && twShape() && (
+          (resource.data.status == 'ready' && twOpen() && request.resource.data.status == 'running' &&
+           request.resource.data.token != resource.data.token && request.resource.data.answer == '') ||
+          (resource.data.status == 'running' && request.resource.data.token == resource.data.token &&
+           ((request.resource.data.status == 'locked' && request.resource.data.answer == '') ||
+            (request.resource.data.status == 'submitted' && twOpen() && request.resource.data.answer.size() > 0)))
+        );
+        allow update: if twManage(cid) && twShape() && resource.data.status in ['running','locked'] &&
+          request.resource.data.status == 'ready' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','updatedAt']);
+        allow delete: if false;
+      }
+      match /reviews/{sid} {
+        allow read: if twManage(cid);
+        allow get: if twMember(cid,sid) && exists(twAttempt(sid)) && get(twAttempt(sid)).data.status == 'submitted';
+        allow create, update: if twManage(cid) && exists(twAttempt(sid)) &&
+          get(twAttempt(sid)).data.status == 'submitted' && request.resource.data.keys().hasOnly(
+            ['score','total','marks','comment','showKey','details','publishedAt']) &&
+          request.resource.data.score is number && request.resource.data.total is int &&
+          request.resource.data.score >= 0 && request.resource.data.score <= request.resource.data.total &&
+          request.resource.data.comment is string && request.resource.data.comment.size() <= 3000 &&
+          request.resource.data.showKey is bool && request.resource.data.publishedAt == request.time;
+        allow delete: if false;
+      }
+    }
